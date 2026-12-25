@@ -88,8 +88,22 @@ function buildInitialPrs(): PullRequestItem[] {
   });
 }
 
+const APP_BASE = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
+
+function stripAppBase(pathname: string): string {
+  if (APP_BASE && (pathname === APP_BASE || pathname.startsWith(`${APP_BASE}/`))) {
+    return pathname.slice(APP_BASE.length) || '/';
+  }
+  return pathname || '/';
+}
+
+function withAppBase(routePath: string): string {
+  const normalized = routePath.startsWith('/') ? routePath : `/${routePath}`;
+  return APP_BASE ? `${APP_BASE}${normalized}` : normalized;
+}
+
 function readLocationState(): { route: ActiveRoute; insightsTab: InsightsTab } {
-  const path = window.location.pathname;
+  const path = stripAppBase(window.location.pathname);
   if (path.startsWith('/account')) return { route: '/account', insightsTab: 'benchmarks' };
   if (path.startsWith('/admin')) return { route: '/admin', insightsTab: 'benchmarks' };
   if (path.startsWith('/prs')) return { route: '/prs', insightsTab: 'benchmarks' };
@@ -222,8 +236,9 @@ export default function App() {
           ? `/insights/${nextInsightsTab}`
           : '/insights'
         : route;
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({ route, insightsTab: nextInsightsTab }, '', targetPath);
+    const browserPath = withAppBase(targetPath);
+    if (window.location.pathname !== browserPath) {
+      window.history.pushState({ route, insightsTab: nextInsightsTab }, '', browserPath);
     }
   }, []);
 
@@ -275,7 +290,7 @@ export default function App() {
         setGithubFlash('GitHub account connected and token encrypted in your vault.');
         params.delete('github');
         const cleanQuery = params.toString();
-        window.history.replaceState({}, '', `/account${cleanQuery ? `?${cleanQuery}` : ''}`);
+        window.history.replaceState({}, '', `${withAppBase('/account')}${cleanQuery ? `?${cleanQuery}` : ''}`);
         setActiveRoute('/account');
       }
     })();
