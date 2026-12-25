@@ -1,0 +1,550 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+  --vs-canvas: #fafaf9;
+  --vs-surface: #ffffff;
+  --vs-hover: #f4f4f5;
+  --vs-border: #e5e5e5;
+  --vs-border-strong: #d4d4d8;
+  --vs-ink: #18181b;
+  --vs-muted: #52525b;
+  --vs-subtle: #71717a;
+  --vs-accent: #18181b;
+  --vs-accent-ink: #fafaf9;
+  --vs-code-bg: #13171e;
+  --vs-code-header: #181d26;
+  --vs-code-border: #262c36;
+  --vs-scroll-thumb: #71717a;
+  --vs-scroll-track: transparent;
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+}
+
+html[data-theme='dark'],
+:root.dark {
+  color-scheme: dark;
+  --vs-canvas: #0c0e12;
+  --vs-surface: #12151c;
+  --vs-hover: #181c25;
+  --vs-border: #222733;
+  --vs-border-strong: #303746;
+  --vs-ink: #f3f4f6;
+  --vs-muted: #9ca3af;
+  --vs-subtle: #6b7280;
+  --vs-accent: #f3f4f6;
+  --vs-accent-ink: #0c0e12;
+  --vs-code-bg: #13171e;
+  --vs-code-header: #181d26;
+  --vs-code-border: #262c36;
+  --vs-scroll-thumb: #6b7280;
+  --vs-scroll-track: transparent;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--vs-canvas);
+    color: var(--vs-ink);
+    font-family: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Surface utility tokens */
+  .vs-canvas {
+    background-color: var(--vs-canvas);
+    color: var(--vs-ink);
+  }
+
+  .vs-surface {
+    background-color: var(--vs-surface);
+    color: var(--vs-ink);
+  }
+
+  .vs-hairline {
+    border-color: var(--vs-border);
+  }
+
+  .vs-hairline-strong {
+    border-color: var(--vs-border-strong);
+  }
+
+  /* Component-specific dark scheme for code editor well (modern-web-guidance: component-specific-light-dark-theme) */
+  .vs-code-surface {
+    color-scheme: dark;
+    background-color: var(--vs-code-bg);
+    color: #e6edf3;
+  }
+
+  .vs-code-header {
+    background-color: var(--vs-code-header);
+    border-color: var(--vs-code-border);
+  }
+
+  /* Native <dialog> modal styling + scroll-chaining prevention (modern-web-guidance: dialog + light-dismiss-a-dialog) */
+  dialog.verispec-dialog {
+    background: var(--vs-surface);
+    color: var(--vs-ink);
+    border: 1px solid var(--vs-border);
+    border-radius: 10px;
+    padding: 0;
+    width: min(620px, calc(100vw - 2rem));
+    max-height: min(90vh, 760px);
+    overflow: auto;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.14);
+  }
+
+  dialog.verispec-dialog.verispec-dialog-wide {
+    width: min(1160px, calc(100vw - 2rem));
+    max-height: min(92vh, 880px);
+    overflow: hidden;
+  }
+
+  dialog.verispec-dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  html[data-theme='dark'] dialog.verispec-dialog,
+  :root.dark dialog.verispec-dialog {
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+
+  dialog.verispec-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background-color: rgba(12, 14, 18, 0.42);
+    backdrop-filter: blur(4px);
+  }
+
+  html[data-theme='dark'] dialog.verispec-dialog::backdrop,
+  :root.dark dialog.verispec-dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.68);
+  }
+
+  /* Anchor-positioned sliding tab underline (modern-web-guidance: anchor-positioning-tab-underline + tabs) */
+  .vs-tablist {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    anchor-scope: --active-tab;
+  }
+
+  .vs-tab {
+    position: relative;
+    flex: none;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-weight: 500;
+    color: var(--vs-muted);
+    transition: color 120ms ease;
+  }
+
+  .vs-tab:hover {
+    color: var(--vs-ink);
+  }
+
+  .vs-tab[aria-selected='true'] {
+    color: var(--vs-ink);
+    anchor-name: --active-tab;
+  }
+
+  @supports (position-anchor: --active-tab) {
+    .vs-tablist::before {
+      content: '';
+      position: absolute;
+      position-anchor: --active-tab;
+      inset-inline-start: anchor(self-start);
+      inset-inline-end: anchor(self-end);
+      inset-block-end: 0;
+      block-size: 2px;
+      background-color: var(--vs-ink);
+      pointer-events: none;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .vs-tablist::before {
+        transition:
+          inset-inline-start 160ms cubic-bezier(0.22, 1, 0.36, 1),
+          inset-inline-end 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+    }
+
+    @media (forced-colors: active) {
+      .vs-tablist::before {
+        background: CanvasText;
+      }
+    }
+  }
+
+  @supports not (position-anchor: --active-tab) {
+    .vs-tablist::before {
+      content: none;
+    }
+
+    .vs-tab[aria-selected='true']::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: 0;
+      border-block-end: 2px solid currentColor;
+    }
+  }
+
+  /* Native <details>/<summary> disclosure accordion (modern-web-guidance: accordion) */
+  details.vs-accordion > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  details.vs-accordion > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  details.vs-accordion > summary .vs-chevron {
+    transition: transform 150ms ease;
+  }
+
+  details.vs-accordion[open] > summary .vs-chevron {
+    transform: rotate(90deg);
+  }
+
+  details.vs-accordion::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+  }
+
+  details.vs-accordion:not([open])::details-content {
+    block-size: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    details.vs-accordion::details-content {
+      transition: block-size 220ms ease, content-visibility 220ms ease, display 220ms ease;
+      transition-behavior: allow-discrete;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    details.vs-accordion > summary .vs-chevron {
+      transition: none;
+    }
+  }
+
+  /* Inline diagnostic container clamping */
+  .vs-diagnostic-row {
+    container-type: inline-size;
+    max-inline-size: 100%;
+    overflow: hidden;
+  }
+
+  /* Responsive container-query tables (layered so Tailwind utilities always win) */
+  .table-wrapper {
+    overflow-x: auto;
+    max-inline-size: 100%;
+    container-type: inline-size;
+  }
+
+  .vs-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+    font-size: 0.78rem;
+  }
+
+  .vs-table thead {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background-color: var(--vs-canvas);
+  }
+
+  .vs-table thead th {
+    border-bottom: 1px solid var(--vs-border);
+    padding: 0.6rem 0.75rem;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--vs-subtle);
+    white-space: nowrap;
+  }
+
+  .vs-table tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: var(--vs-canvas);
+    border-bottom: 1px solid var(--vs-border);
+    padding: 0.65rem 0.75rem;
+    font-weight: 500;
+    color: var(--vs-ink);
+    vertical-align: middle;
+  }
+
+  .vs-table tbody td {
+    border-bottom: 1px solid var(--vs-border);
+    padding: 0.65rem 0.75rem;
+    color: var(--vs-muted);
+    vertical-align: middle;
+  }
+
+  .vs-table tbody tr:hover th,
+  .vs-table tbody tr:hover td {
+    background-color: var(--vs-hover);
+  }
+
+  .vs-table tbody tr[data-selected='true'] th,
+  .vs-table tbody tr[data-selected='true'] td {
+    background-color: var(--vs-hover);
+    color: var(--vs-ink);
+  }
+
+  @container (width < 600px) {
+    .vs-table,
+    .vs-table thead,
+    .vs-table tbody,
+    .vs-table tr,
+    .vs-table th,
+    .vs-table td {
+      display: block;
+    }
+
+    .vs-table thead {
+      display: none;
+    }
+
+    .vs-table tbody tr {
+      margin: 0.5rem 0;
+      border-bottom: 1px solid var(--vs-border);
+      padding-bottom: 0.5rem;
+    }
+
+    .vs-table tbody th {
+      position: static;
+      border-bottom: none;
+      padding-bottom: 0.25rem;
+    }
+
+    .vs-table tbody td {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      border-bottom: none;
+      padding: 0.25rem 0.75rem;
+      white-space: normal;
+    }
+  }
+
+  /* Styled scrollbar (modern-web-guidance: customize-scrollbar-color-and-thickness) */
+  .thin-scroll,
+  .scroll-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--vs-scroll-thumb) var(--vs-scroll-track);
+  }
+
+  .thin-scroll-dark {
+    scrollbar-width: thin;
+    scrollbar-color: #6e7681 #13171e;
+  }
+
+  @media (prefers-contrast: more) {
+    .thin-scroll,
+    .scroll-thin {
+      scrollbar-color: CanvasText Canvas;
+    }
+
+    .thin-scroll-dark {
+      scrollbar-color: #e6edf3 #0c0e12;
+    }
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .thin-scroll,
+    .scroll-thin,
+    .thin-scroll-dark {
+      scrollbar-width: auto;
+    }
+
+    .thin-scroll::-webkit-scrollbar,
+    .scroll-thin::-webkit-scrollbar,
+    .thin-scroll-dark::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .thin-scroll::-webkit-scrollbar-track,
+    .scroll-thin::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .thin-scroll::-webkit-scrollbar-thumb,
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background-color: var(--vs-scroll-thumb);
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    .thin-scroll-dark::-webkit-scrollbar-track {
+      background: #13171e;
+    }
+
+    .thin-scroll-dark::-webkit-scrollbar-thumb {
+      background-color: #6e7681;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+  }
+
+  /* Range input minimalism */
+  input[type='range'].vs-range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    border-radius: 9999px;
+    background: var(--vs-border-strong);
+    outline: none;
+  }
+
+  /* Viewport-aware user popover menu (modern-web-guidance: viewport-aware-dropdowns) */
+  .vs-user-trigger {
+    anchor-name: --vs-user-trigger;
+  }
+
+  .vs-user-popover {
+    margin: 0;
+    padding: 0.35rem;
+    min-width: 230px;
+    border-radius: 10px;
+    border: 1px solid var(--vs-border);
+    background-color: var(--vs-surface);
+    color: var(--vs-ink);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14);
+  }
+
+  html[data-theme='dark'] .vs-user-popover,
+  :root.dark .vs-user-popover {
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  }
+
+  @supports (position-area: block-end) {
+    .vs-user-popover {
+      position-anchor: --vs-user-trigger;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks: flip-block, flip-inline;
+      margin-block-start: 6px;
+      inset: auto;
+    }
+  }
+
+  @supports not (position-area: block-end) {
+    .vs-user-popover {
+      position: fixed;
+      inset-block-start: 52px;
+      inset-inline-end: 16px;
+      inset-block-end: auto;
+      inset-inline-start: auto;
+    }
+  }
+
+  /* Branded native <select> styling (modern-web-guidance: branded-select-styling) */
+  select.vs-select {
+    appearance: none;
+    background-color: var(--vs-canvas);
+    color: var(--vs-ink);
+    border: 1px solid var(--vs-border);
+    border-radius: 6px;
+    padding: 0.375rem 2rem 0.375rem 0.625rem;
+    font-size: 0.78rem;
+    background-image: linear-gradient(45deg, transparent 50%, var(--vs-subtle) 50%),
+      linear-gradient(135deg, var(--vs-subtle) 50%, transparent 50%);
+    background-position: calc(100% - 14px) center, calc(100% - 9px) center;
+    background-size: 5px 5px, 5px 5px;
+    background-repeat: no-repeat;
+  }
+
+  select.vs-select:hover {
+    border-color: var(--vs-border-strong);
+  }
+
+  select.vs-select:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+  }
+
+  input[type='range'].vs-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px;
+    height: 13px;
+    border-radius: 9999px;
+    background: var(--vs-ink);
+    cursor: pointer;
+    border: 2px solid var(--vs-surface);
+  }
+
+  input[type='range'].vs-range::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 9999px;
+    background: var(--vs-ink);
+    cursor: pointer;
+    border: 2px solid var(--vs-surface);
+  }
+}
+
+/* Jump-to-line highlight pulse */
+@keyframes linePulse {
+  0% {
+    background-color: rgba(244, 63, 94, 0.42);
+  }
+  45% {
+    background-color: rgba(244, 63, 94, 0.24);
+  }
+  100% {
+    background-color: rgba(244, 63, 94, 0.11);
+  }
+}
+
+.line-flash {
+  animation: linePulse 1.6s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-flash {
+    animation: none;
+    background-color: rgba(244, 63, 94, 0.22);
+  }
+}
+
+/* Subtle dot pulse for live LLM analyzing status */
+@keyframes softPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.vs-pulse {
+  animation: softPulse 1.4s ease-in-out infinite;
+}

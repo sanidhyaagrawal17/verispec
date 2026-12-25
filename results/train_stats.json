@@ -1,0 +1,22 @@
+{
+  "stage": "stage3_train_gemma4_e4b",
+  "model_id": "google/gemma-4-E4B-it",
+  "gpu_name": "NVIDIA A100-SXM4-40GB",
+  "vram_gb": 39.49,
+  "load_in_4bit": true,
+  "sft_examples": 9126,
+  "sft_loss": 0.05180432370600212,
+  "dpo_pairs": 2464,
+  "ran_dpo": true,
+  "dpo_loss": 0.004931804359709353,
+  "lora_dir": "artifacts/student/lora",
+  "merged_dir": "artifacts/student/merged",
+  "gguf_exports": [
+    {
+      "quant": "q4_k_m",
+      "status": "ok",
+      "path": "artifacts/student/gguf_q4_k_m"
+    }
+  ],
+  "elapsed_sec": 17753.99
+}

@@ -1,0 +1,1065 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Check, Copy, RefreshCw } from 'lucide-react';
+import { getBenchSummary } from '../api';
+import type {
+  BenchSummaryResponse,
+  BlindspotAuditRecord,
+  ColabModelMetrics,
+  ColabRegimeMetrics,
+  OodRegimeBucket,
+  ThemeMode,
+} from '../types';
+
+type BenchTabId = 'distillation' | 'ood' | 'hardware';
+
+const BENCH_TABS: { id: BenchTabId; label: string }[] = [
+  { id: 'distillation', label: 'Distillation (500-Bench)' },
+  { id: 'ood', label: 'OOD-24 & Blind-Spot Audit' },
+  { id: 'hardware', label: 'RTX 4050 & Verifier Matrix' },
+];
+
+const REGIME_ORDER = ['raw', 'slicer_verifier', 'slicer_cegis'] as const;
+
+const REGIME_LABELS: Record<string, string> = {
+  raw: 'Raw',
+  slicer_verifier: 'Slicer + Verifier',
+  slicer_cegis: 'Slicer + CEGIS',
+};
+
+/* ---------- Narrow helper shapes for nested blind-spot sections ---------- */
+
+interface BlindspotRealRepoSection {
+  parser_audits?: Record<
+    string,
+    {
+      repo_id?: string;
+      framework?: string;
+      files_scanned?: string[];
+    }
+  >;
+  regimes?: Record<string, BlindspotAuditRecord[]>;
+}
+
+interface BlindspotAdversarialSection {
+  regimes?: Record<string, BlindspotAuditRecord[]>;
+}
+
+interface BlindspotForgettingSection {
+  coding_passed?: number;
+  coding_total?: number;
+  qa_passed?: number;
+  qa_total?: number;
+  explain_passed?: number;
+  explain_total?: number;
+  verispec_schema_leaks?: number;
+}
+
+/* ---------- Helpers ---------- */
+
+interface ParsedComparisonRow {
+  regime: string;
+  regimeLabel: string;
+  label: string;
+  base: number | null;
+  distilled: number | null;
+  unit: string;
+  higherIsBetter: boolean;
+  maxScale: number;
+}
+
+function isNestedRegimeMap(
+  val: Record<string, ColabRegimeMetrics> | ColabModelMetrics | undefined,
+): val is Record<string, ColabRegimeMetrics> {
+  if (!val || typeof val !== 'object') return false;
+  return Object.values(val).some(
+    (entry) =>
+      entry !== null &&
+      typeof entry === 'object' &&
+      !Array.isArray(entry) &&
+      ('zero_violation_accuracy' in entry ||
+        'json_parse_rate' in entry ||
+        'mean_latency_ms' in entry),
+  );
+}
+
+function pickPct(
+  obj: ColabModelMetrics | ColabRegimeMetrics | undefined,
+  ratioKeys: string[],
+  pctKeys: string[],
+): number | null {
+  if (!obj) return null;
+  for (const key of pctKeys) {
+    const val = obj[key];
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+  }
+  for (const key of ratioKeys) {
+    const val = obj[key];
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return val <= 1 ? val * 100 : val;
+    }
+  }
+  return null;
+}
+
+function pickNumber(
+  obj: ColabModelMetrics | ColabRegimeMetrics | undefined,
+  keys: string[],
+): number | null {
+  if (!obj) return null;
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'number' && Number.isFinite(val)) return val;
+  }
+  return null;
+}
+
+function buildRowsForPair(
+  regime: string,
+  baseMetrics: ColabModelMetrics | ColabRegimeMetrics | undefined,
+  distilledMetrics: ColabModelMetrics | ColabRegimeMetrics | undefined,
+): ParsedComparisonRow[] {
+  const regimeLabel = REGIME_LABELS[regime] ?? regime;
+  const meanBase = pickNumber(baseMetrics, ['mean_latency_ms']);
+  const meanDist = pickNumber(distilledMetrics, ['mean_latency_ms']);
+  const p95Base = pickNumber(baseMetrics, ['p95_latency_ms']);
+  const p95Dist = pickNumber(distilledMetrics, ['p95_latency_ms']);
+  return [
+    {
+      regime,
+      regimeLabel,
+      label: '0-Violation Accuracy',
+      base: pickPct(
+        baseMetrics,
+        ['zero_violation_accuracy'],
+        ['zero_violation_accuracy_pct', 'zero_violation_acc_pct'],
+      ),
+      distilled: pickPct(
+        distilledMetrics,
+        ['zero_violation_accuracy'],
+        ['zero_violation_accuracy_pct', 'zero_violation_acc_pct'],
+      ),
+      unit: '%',
+      higherIsBetter: true,
+      maxScale: 100,
+    },
+    {
+      regime,
+      regimeLabel,
+      label: 'JSON Parse Rate',
+      base: pickPct(baseMetrics, ['json_parse_rate'], ['json_parse_rate_pct']),
+      distilled: pickPct(distilledMetrics, ['json_parse_rate'], ['json_parse_rate_pct']),
+      unit: '%',
+      higherIsBetter: true,
+      maxScale: 100,
+    },
+    {
+      regime,
+      regimeLabel,
+      label: 'Collateral Regression Rate',
+      base: pickPct(
+        baseMetrics,
+        ['collateral_regression_rate'],
+        ['collateral_regression_rate_pct', 'collateral_reg_rate_pct'],
+      ),
+      distilled: pickPct(
+        distilledMetrics,
+        ['collateral_regression_rate'],
+        ['collateral_regression_rate_pct', 'collateral_reg_rate_pct'],
+      ),
+      unit: '%',
+      higherIsBetter: false,
+      maxScale: 100,
+    },
+    {
+      regime,
+      regimeLabel,
+      label: 'Mean Latency',
+      base: meanBase,
+      distilled: meanDist,
+      unit: 'ms',
+      higherIsBetter: false,
+      maxScale: Math.max(meanBase ?? 0, meanDist ?? 0, 700),
+    },
+    {
+      regime,
+      regimeLabel,
+      label: 'P95 Latency',
+      base: p95Base,
+      distilled: p95Dist,
+      unit: 'ms',
+      higherIsBetter: false,
+      maxScale: Math.max(p95Base ?? 0, p95Dist ?? 0, 700),
+    },
+  ];
+}
+
+function summarizeGroup(rows: BlindspotAuditRecord[] | undefined) {
+  if (!rows || rows.length === 0) return null;
+  const total = rows.length;
+  const passed = rows.filter((r) => (r.final_violations ?? 0) === 0).length;
+  const parseOk = rows.filter((r) => r.parse_ok !== false).length;
+  const regs = rows.reduce((sum, r) => sum + (r.collateral_regressions ?? 0), 0);
+  const round1 = rows.filter((r) => (r.rounds_used ?? 0) === 1 && (r.final_violations ?? 0) === 0).length;
+  return { total, passed, parseOk, regs, round1 };
+}
+
+function fmtPctRatio(val: number | undefined): string {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '—';
+  return `${(val * 100).toFixed(1)}%`;
+}
+
+function fmtPassCount(stats: OodRegimeBucket | undefined): string {
+  if (!stats) return '—';
+  const pct = fmtPctRatio(stats.zero_violation_accuracy);
+  if (stats.passed != null && stats.count != null) {
+    return `${pct} (${stats.passed}/${stats.count})`;
+  }
+  return pct;
+}
+
+/* ---------- Component ---------- */
+
+export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
+  const [bench, setBench] = useState<BenchSummaryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedMd, setCopiedMd] = useState(false);
+  const [activeTab, setActiveTab] = useState<BenchTabId>('distillation');
+
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const compareHeadingId = useId();
+  const confusionHeadingId = useId();
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await getBenchSummary();
+      setBench(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load benchmark summary.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const zg = bench?.zero_gpu_bench ?? null;
+  const colab = bench?.colab_eval_summary ?? null;
+  const colabTableMd = bench?.colab_eval_table_md ?? null;
+  const gpuVal = bench?.gpu_validation ?? null;
+  const oodDistilled = bench?.ood_human_eval ?? null;
+  const oodBaseGemma4 = bench?.ood_baseline_base_gemma4 ?? null;
+  const oodGemma3 = bench?.ood_baseline_gemma3 ?? null;
+  const blindspot = bench?.blindspot_audit ?? null;
+  const ctxSection = blindspot?.sections?.ctx8192 ?? null;
+  const realRepoSection = (blindspot?.sections?.real_repo ?? null) as BlindspotRealRepoSection | null;
+  const adversarialSection = (blindspot?.sections?.adversarial ?? null) as BlindspotAdversarialSection | null;
+  const forgettingSection = (blindspot?.sections?.forgetting ?? null) as BlindspotForgettingSection | null;
+
+  const handleCopyMarkdown = async () => {
+    if (!colabTableMd) return;
+    try {
+      await navigator.clipboard.writeText(colabTableMd);
+      setCopiedMd(true);
+      window.setTimeout(() => setCopiedMd(false), 1400);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    let nextIdx = idx;
+    if (e.key === 'ArrowRight') nextIdx = (idx + 1) % BENCH_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + BENCH_TABS.length) % BENCH_TABS.length;
+    else if (e.key === 'Home') nextIdx = 0;
+    else if (e.key === 'End') nextIdx = BENCH_TABS.length - 1;
+    else return;
+    e.preventDefault();
+    setActiveTab(BENCH_TABS[nextIdx].id);
+    const buttons = tabListRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    buttons?.[nextIdx]?.focus();
+  };
+
+  const { regimes, comparisonRows, distilledCegisPct } = useMemo(() => {
+    if (!colab) {
+      return {
+        regimes: [] as string[],
+        comparisonRows: [] as ParsedComparisonRow[],
+        distilledCegisPct: null as number | null,
+      };
+    }
+    const models = colab.models ?? {};
+    const baseEntry = colab.base ?? Object.entries(models).find(([k]) => /base/i.test(k))?.[1];
+    const distilledEntry =
+      colab.distilled ??
+      Object.entries(models).find(([k]) => /distill|verispec|ft|lora/i.test(k))?.[1];
+
+    let cegisPct: number | null = null;
+    if (isNestedRegimeMap(distilledEntry)) {
+      cegisPct = pickPct(
+        distilledEntry['slicer_cegis'],
+        ['zero_violation_accuracy'],
+        ['zero_violation_accuracy_pct', 'zero_violation_acc_pct'],
+      );
+    }
+
+    if (!baseEntry && !distilledEntry) {
+      return { regimes: [] as string[], comparisonRows: [] as ParsedComparisonRow[], distilledCegisPct: cegisPct };
+    }
+
+    const baseNested = isNestedRegimeMap(baseEntry);
+    const distNested = isNestedRegimeMap(distilledEntry);
+
+    if (baseNested || distNested) {
+      const foundKeys = new Set<string>([
+        ...(baseNested ? Object.keys(baseEntry) : []),
+        ...(distNested ? Object.keys(distilledEntry) : []),
+      ]);
+      const orderedRegimes = [
+        ...REGIME_ORDER.filter((r) => foundKeys.has(r)),
+        ...Array.from(foundKeys).filter((r) => !(REGIME_ORDER as readonly string[]).includes(r)),
+      ];
+      const rows = orderedRegimes.flatMap((r) =>
+        buildRowsForPair(
+          r,
+          baseNested ? baseEntry[r] : undefined,
+          distNested ? distilledEntry[r] : undefined,
+        ),
+      );
+      return { regimes: orderedRegimes, comparisonRows: rows, distilledCegisPct: cegisPct };
+    }
+
+    return {
+      regimes: ['overall'],
+      comparisonRows: buildRowsForPair(
+        'overall',
+        baseEntry as ColabModelMetrics | undefined,
+        distilledEntry as ColabModelMetrics | undefined,
+      ),
+      distilledCegisPct: cegisPct,
+    };
+  }, [colab]);
+
+  const hasAnyOod = Boolean(oodDistilled || oodBaseGemma4 || oodGemma3 || blindspot);
+
+  return (
+    <div className="space-y-7">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--vs-border)] pb-5">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-tight text-[var(--vs-ink)]">
+            Benchmarks
+          </h1>
+          <p className="mt-1 text-[13px] text-[var(--vs-muted)]">
+            Live verification accuracy, Context-Cone pruning, distillation evaluation, and local
+            GPU audit data.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-3 text-[12px] font-medium text-[var(--vs-muted)] transition-colors hover:border-[var(--vs-border-strong)] hover:text-[var(--vs-ink)]"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </div>
+
+      {error && (
+        <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-700 dark:text-rose-300">
+          {error}
+        </div>
+      )}
+
+      {/* Top 4-Column Hairline Metric Bar */}
+      <section
+        aria-label="Key benchmark metrics"
+        className="grid grid-cols-2 divide-y divide-[var(--vs-border)] border-y border-[var(--vs-border)] sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+      >
+        <KpiCard
+          label="Verifier F1 / FPR"
+          value={zg ? `${zg.verifier.f1.toFixed(4)} / ${zg.verifier.fpr.toFixed(4)}` : '—'}
+          sub={
+            zg
+              ? `${zg.total_claims.toLocaleString()} claims · ${zg.verifier.mean_verify_latency_ms.toFixed(3)} ms`
+              : 'Loading…'
+          }
+          tone="emerald"
+        />
+        <KpiCard
+          label="Mean Context Cut"
+          value={zg ? `${zg.slicer.mean_token_reduction_pct.toFixed(1)}%` : '—'}
+          sub={
+            zg
+              ? `${zg.slicer.mean_full_tokens.toFixed(0)} → ${zg.slicer.mean_sliced_tokens.toFixed(0)} tokens`
+              : '—'
+          }
+          tone="emerald"
+        />
+        <KpiCard
+          label="500-Bench Distilled CEGIS"
+          value={
+            distilledCegisPct !== null
+              ? `${distilledCegisPct.toFixed(1)}%`
+              : zg
+                ? `${zg.cegis_offline.convergence_pct.toFixed(1)}%`
+                : '—'
+          }
+          sub={
+            colab?.samples != null
+              ? `${colab.samples} cases · slicer + CEGIS`
+              : zg
+                ? `${zg.cegis_offline.converged_cases}/${zg.cegis_offline.cases_with_violations} offline cases`
+                : '—'
+          }
+          tone="neutral"
+        />
+        <KpiCard
+          label="Collateral Regressions"
+          value={zg ? `${zg.cegis_offline.collateral_regressions_total}` : '—'}
+          sub={zg ? `${zg.cases} cases · ${zg.domains.length} domains` : '—'}
+          tone="neutral"
+        />
+      </section>
+
+      {/* Hairline Sub-Tabs with Anchor-Positioned Sliding Underline */}
+      <div className="space-y-5">
+        <div
+          ref={tabListRef}
+          role="tablist"
+          aria-label="Benchmark views"
+          className="vs-tablist thin-scroll flex items-center gap-6 overflow-x-auto border-b border-[var(--vs-border)]"
+        >
+          {BENCH_TABS.map((tab, idx) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`bench-tab-${tab.id}`}
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                className="vs-tab py-2.5 text-[12.5px]"
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Tab 1: Distillation (500-Bench) — Grouped Regime Sections */}
+        <div
+          role="tabpanel"
+          id="bench-panel-distillation"
+          aria-labelledby="bench-tab-distillation"
+          hidden={activeTab !== 'distillation'}
+        >
+          <div className="space-y-6 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 id={compareHeadingId} className="text-[14px] font-semibold text-[var(--vs-ink)]">
+                  Base vs Distilled Comparison
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[var(--vs-muted)]">
+                  {colab?.base_model ?? 'gemma-4-E4B-it'} vs{' '}
+                  {colab?.samples ? `VeriSpec-Gemma4-E4B (${colab.samples} samples)` : 'VeriSpec-Gemma4-E4B'}
+                  {colab?.gpu_name ? ` · ${colab.gpu_name}` : ''}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-3 font-mono text-[11px] text-[var(--vs-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-sm bg-zinc-400 dark:bg-zinc-500" /> Base
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                    <span className="h-2 w-2 rounded-sm bg-emerald-500" /> Distilled
+                  </span>
+                </div>
+                {colabTableMd && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyMarkdown()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-3 text-[12px] font-medium text-[var(--vs-muted)] transition-colors hover:border-[var(--vs-border-strong)] hover:text-[var(--vs-ink)]"
+                  >
+                    {copiedMd ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-700 dark:text-emerald-400">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy Markdown
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {!colab || comparisonRows.length === 0 ? (
+              <div className="border-y border-[var(--vs-border)] py-12 text-center text-[13px] text-[var(--vs-muted)]">
+                No 500-bench distillation summary available yet.
+              </div>
+            ) : (
+              <div className="space-y-6">
+                {regimes.map((regimeKey) => {
+                  const groupRows = comparisonRows.filter((r) => r.regime === regimeKey);
+                  if (groupRows.length === 0) return null;
+                  const groupLabel =
+                    regimeKey === 'raw'
+                      ? 'Raw Prompt'
+                      : REGIME_LABELS[regimeKey] ?? regimeKey;
+                  return (
+                    <section key={regimeKey} className="space-y-1">
+                      <div className="flex items-center justify-between border-b border-[var(--vs-border)] pb-2">
+                        <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--vs-muted)]">
+                          {groupLabel}
+                        </h3>
+                        <span className="font-mono text-[10.5px] tabular-nums text-[var(--vs-subtle)]">
+                          {groupRows.length} metrics
+                        </span>
+                      </div>
+                      <div className="table-wrapper thin-scroll">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-[var(--vs-border)] font-mono text-[10.5px] font-medium text-[var(--vs-subtle)]">
+                              <th className="py-2 pr-4">Metric</th>
+                              <th className="px-4 py-2">Visual Comparison</th>
+                              <th className="px-4 py-2 text-right">Base</th>
+                              <th className="px-4 py-2 text-right">Distilled</th>
+                              <th className="py-2 pl-4 text-right">Delta</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--vs-border)]">
+                            {groupRows.map((row) => {
+                              const delta =
+                                row.base !== null && row.distilled !== null
+                                  ? row.distilled - row.base
+                                  : null;
+                              const goodDelta =
+                                delta !== null
+                                  ? row.higherIsBetter
+                                    ? delta >= 0
+                                    : delta <= 0
+                                  : null;
+                              const baseW =
+                                row.base !== null
+                                  ? Math.min(100, (row.base / row.maxScale) * 100)
+                                  : 0;
+                              const distW =
+                                row.distilled !== null
+                                  ? Math.min(100, (row.distilled / row.maxScale) * 100)
+                                  : 0;
+
+                              return (
+                                <tr
+                                  key={`${row.regime}-${row.label}`}
+                                  className="transition-colors hover:bg-[var(--vs-hover)]/60"
+                                >
+                                  <td className="whitespace-nowrap py-2.5 pr-4 font-medium text-[var(--vs-ink)]">
+                                    {row.label}
+                                  </td>
+                                  <td className="min-w-[180px] px-4 py-2.5">
+                                    <div className="space-y-1">
+                                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--vs-border)]">
+                                        <div
+                                          className="h-full rounded-full bg-zinc-400 dark:bg-zinc-500"
+                                          style={{ width: `${baseW}%` }}
+                                        />
+                                      </div>
+                                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--vs-border)]">
+                                        <div
+                                          className="h-full rounded-full bg-emerald-500"
+                                          style={{ width: `${distW}%` }}
+                                        />
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono tabular-nums text-[var(--vs-muted)]">
+                                    {row.base !== null ? `${row.base.toFixed(1)}${row.unit}` : '—'}
+                                  </td>
+                                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-[var(--vs-ink)]">
+                                    {row.distilled !== null
+                                      ? `${row.distilled.toFixed(1)}${row.unit}`
+                                      : '—'}
+                                  </td>
+                                  <td
+                                    className={`whitespace-nowrap py-2.5 pl-4 text-right font-mono font-medium tabular-nums ${
+                                      goodDelta === null
+                                        ? 'text-[var(--vs-subtle)]'
+                                        : goodDelta
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-rose-600 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    {delta !== null
+                                      ? `${delta >= 0 ? '+' : ''}${delta.toFixed(1)}${row.unit}`
+                                      : '—'}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Tab 2: OOD-24 & Blind-Spot Audit */}
+        <div
+          role="tabpanel"
+          id="bench-panel-ood"
+          aria-labelledby="bench-tab-ood"
+          hidden={activeTab !== 'ood'}
+        >
+          <div className="space-y-6 pt-1">
+            {!hasAnyOod ? (
+              <div className="border-y border-[var(--vs-border)] px-6 py-12 text-center">
+                <p className="text-[13px] text-[var(--vs-muted)]">
+                  OOD-24 and blind-spot audit payloads are not attached to this backend summary yet.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Side-by-Side OOD-24 Table */}
+                <section className="space-y-3">
+                  <div>
+                    <h2 className="text-[14px] font-semibold text-[var(--vs-ink)]">
+                      OOD-24 Human-PR Stress Test (3-Model Comparison)
+                    </h2>
+                    <p className="mt-0.5 text-[12px] text-[var(--vs-muted)]">
+                      Zero-violation accuracy across 24 out-of-distribution scenarios (20 failing, 4
+                      clean controls).
+                    </p>
+                  </div>
+                  <div className="border-y border-[var(--vs-border)]">
+                    <div className="table-wrapper thin-scroll">
+                      <table className="vs-table">
+                        <thead>
+                          <tr>
+                            <th>Regime</th>
+                            <th className="text-right">{oodGemma3?.model ?? 'gemma3:4b'}</th>
+                            <th className="text-right">
+                              {oodBaseGemma4?.model ?? 'base-gemma4:e4b'} (8192)
+                            </th>
+                            <th className="text-right">
+                              {oodDistilled?.model ?? 'verispec-gemma4:e4b'}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="font-mono tabular-nums">
+                          {(
+                            [
+                              ['raw_ood', 'Raw OOD'],
+                              ['slicer_no_hint_ood', 'Slicer (No Hint)'],
+                              ['slicer_cegis_ood', 'Slicer + CEGIS'],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <tr key={key}>
+                              <th className="whitespace-nowrap font-sans font-medium text-[var(--vs-ink)]">
+                                {label}
+                              </th>
+                              <td className="whitespace-nowrap text-right text-[var(--vs-muted)]">
+                                {fmtPassCount(oodGemma3?.regimes?.[key]?.overall)}
+                              </td>
+                              <td className="whitespace-nowrap text-right text-[var(--vs-ink)]">
+                                {fmtPassCount(oodBaseGemma4?.regimes?.[key]?.overall)}
+                              </td>
+                              <td className="whitespace-nowrap text-right font-semibold text-emerald-700 dark:text-emerald-400">
+                                {fmtPassCount(oodDistilled?.regimes?.[key]?.overall)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Blind-Spot Audit Grid */}
+                {blindspot?.sections && (
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                    {/* num_ctx 8192 Isolation */}
+                    <div className="rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13.5px] font-semibold text-[var(--vs-ink)]">
+                          num_ctx {ctxSection?.num_ctx ?? blindspot.num_ctx ?? '—'}{' '}
+                          Isolation &amp; VRAM
+                        </h3>
+                        <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          {ctxSection?.ollama_ps?.raw_line?.includes('100% GPU')
+                            ? '100% GPU'
+                            : 'GPU'}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--vs-muted)]">
+                        Peak VRAM:{' '}
+                        <span className="font-mono tabular-nums text-[var(--vs-ink)]">
+                          {ctxSection?.peak_vram_mb != null
+                            ? `${Math.round(ctxSection.peak_vram_mb).toLocaleString()} MiB`
+                            : '—'}
+                        </span>
+                      </p>
+                      <div className="mt-4 divide-y divide-[var(--vs-border)] font-mono text-xs tabular-nums">
+                        {Object.entries(ctxSection?.groups ?? {}).map(
+                          ([groupKey, rows]) => {
+                            const s = summarizeGroup(rows);
+                            if (!s) return null;
+                            return (
+                              <div
+                                key={groupKey}
+                                className="flex items-center justify-between gap-2 py-2"
+                              >
+                                <span className="truncate text-[var(--vs-muted)]">
+                                  {groupKey}
+                                </span>
+                                <span className="shrink-0 font-semibold text-[var(--vs-ink)]">
+                                  {s.passed}/{s.total}
+                                  <span className="ml-2 font-normal text-[var(--vs-subtle)]">
+                                    (R1: {s.round1})
+                                  </span>
+                                </span>
+                              </div>
+                            );
+                          },
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Real-Repo 5-Repo Audit */}
+                    <div className="rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] p-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13.5px] font-semibold text-[var(--vs-ink)]">
+                          Real-Repo Audit
+                        </h3>
+                        <span className="font-mono text-xs font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          {Object.keys(realRepoSection?.parser_audits ?? {}).length} repos
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {Object.keys(realRepoSection?.parser_audits ?? {}).map(
+                          (repoId) => (
+                            <span
+                              key={repoId}
+                              className="rounded border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2 py-0.5 font-mono text-[11px] text-[var(--vs-muted)]"
+                            >
+                              {repoId}
+                            </span>
+                          ),
+                        )}
+                      </div>
+                      <div className="mt-4 divide-y divide-[var(--vs-border)] font-mono text-xs tabular-nums">
+                        {Object.entries(realRepoSection?.regimes ?? {}).map(
+                          ([regimeKey, rows]) => {
+                            const s = summarizeGroup(rows);
+                            if (!s) return null;
+                            return (
+                              <div
+                                key={regimeKey}
+                                className="flex items-center justify-between py-2"
+                              >
+                                <span className="text-[var(--vs-muted)]">{regimeKey}</span>
+                                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                                  {s.passed}/{s.total} · {s.regs} reg
+                                </span>
+                              </div>
+                            );
+                          },
+                        )}
+                      </div>
+                      <p className="mt-3 rounded border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11.5px] leading-relaxed text-amber-800 dark:text-amber-300">
+                        Parser note: factory-wrapped routes (<code className="font-mono">create_app()</code>)
+                        and inline SQLite DDL inside Python strings are known static extraction
+                        caveats.
+                      </p>
+                    </div>
+
+                    {/* Adversarial Suite */}
+                    <div className="rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] p-5">
+                      <h3 className="text-[13.5px] font-semibold text-[var(--vs-ink)]">
+                        Adversarial Suite
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--vs-muted)]">
+                        Stress-tested edge cases measuring collateral regression safety.
+                      </p>
+                      <div className="mt-4 divide-y divide-[var(--vs-border)] font-mono text-xs tabular-nums">
+                        {Object.entries(adversarialSection?.regimes ?? {}).map(
+                          ([regimeKey, rows]) => {
+                            const s = summarizeGroup(rows);
+                            if (!s) return null;
+                            return (
+                              <div
+                                key={regimeKey}
+                                className="flex items-center justify-between py-2.5"
+                              >
+                                <span className="text-[var(--vs-muted)]">{regimeKey}</span>
+                                <span className="font-semibold text-[var(--vs-ink)]">
+                                  {s.passed}/{s.total} ·{' '}
+                                  <span className="text-emerald-700 dark:text-emerald-400">
+                                    {s.regs} reg
+                                  </span>
+                                </span>
+                              </div>
+                            );
+                          },
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Catastrophic Forgetting Probe */}
+                    <div className="rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] p-5">
+                      <h3 className="text-[13.5px] font-semibold text-[var(--vs-ink)]">
+                        Catastrophic Forgetting Probe
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[var(--vs-muted)]">
+                        Confirms fine-tuning preserved general coding, Q&amp;A, and English output.
+                      </p>
+                      {forgettingSection && (
+                        <div className="mt-4 grid grid-cols-2 gap-3 font-mono text-xs tabular-nums">
+                          <div className="rounded border border-[var(--vs-border)] bg-[var(--vs-canvas)] p-3">
+                            <div className="text-[10px] uppercase text-[var(--vs-subtle)]">Coding</div>
+                            <div className="mt-1 text-base font-semibold text-emerald-700 dark:text-emerald-400">
+                              {forgettingSection.coding_passed}/
+                              {forgettingSection.coding_total}
+                            </div>
+                          </div>
+                          <div className="rounded border border-[var(--vs-border)] bg-[var(--vs-canvas)] p-3">
+                            <div className="text-[10px] uppercase text-[var(--vs-subtle)]">Tech Q&amp;A</div>
+                            <div className="mt-1 text-base font-semibold text-emerald-700 dark:text-emerald-400">
+                              {forgettingSection.qa_passed}/
+                              {forgettingSection.qa_total}
+                            </div>
+                          </div>
+                          <div className="rounded border border-[var(--vs-border)] bg-[var(--vs-canvas)] p-3">
+                            <div className="text-[10px] uppercase text-[var(--vs-subtle)]">English</div>
+                            <div className="mt-1 text-base font-semibold text-emerald-700 dark:text-emerald-400">
+                              {forgettingSection.explain_passed}/
+                              {forgettingSection.explain_total}
+                            </div>
+                          </div>
+                          <div className="rounded border border-[var(--vs-border)] bg-[var(--vs-canvas)] p-3">
+                            <div className="text-[10px] uppercase text-[var(--vs-subtle)]">Schema Leaks</div>
+                            <div className="mt-1 text-base font-semibold text-emerald-700 dark:text-emerald-400">
+                              {forgettingSection.verispec_schema_leaks}/
+                              {(forgettingSection.coding_total ?? 0) +
+                                (forgettingSection.qa_total ?? 0) +
+                                (forgettingSection.explain_total ?? 0)}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Tab 3: RTX 4050 & Verifier Matrix */}
+        <div
+          role="tabpanel"
+          id="bench-panel-hardware"
+          aria-labelledby="bench-tab-hardware"
+          hidden={activeTab !== 'hardware'}
+        >
+          <div className="space-y-6 pt-1">
+            {/* Balanced 4-Column RTX 4050 Strip */}
+            <section className="space-y-3">
+              <div>
+                <h2 className="text-[14px] font-semibold text-[var(--vs-ink)]">
+                  Local RTX 4050 Validation
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[var(--vs-muted)]">
+                  Quantized on-device inference performance and pass rate.
+                </p>
+              </div>
+
+              {!gpuVal ? (
+                <div className="border-y border-[var(--vs-border)] px-6 py-10 text-center">
+                  <p className="text-[13px] text-[var(--vs-muted)]">
+                    Awaiting local RTX 4050 validation summary.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 divide-y divide-[var(--vs-border)] rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+                  <div className="p-4">
+                    <div className="text-[10.5px] font-medium uppercase tracking-wider text-[var(--vs-subtle)]">
+                      Quantization
+                    </div>
+                    <div className="mt-1.5 font-mono text-base font-semibold text-[var(--vs-ink)]">
+                      {gpuVal.quantization ?? '—'}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--vs-muted)]">
+                      {gpuVal.gpu_name ?? 'RTX 4050'}
+                    </div>
+                  </div>
+                  <div className="p-4">
+                    <div className="text-[10.5px] font-medium uppercase tracking-wider text-[var(--vs-subtle)]">
+                      Peak VRAM
+                    </div>
+                    <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-[var(--vs-ink)]">
+                      {gpuVal.peak_vram_mb != null
+                        ? `${Math.round(gpuVal.peak_vram_mb).toLocaleString()} MiB`
+                        : '—'}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--vs-muted)]">
+                      {gpuVal.vram_total_mb != null
+                        ? `of ${Math.round(gpuVal.vram_total_mb).toLocaleString()} MiB`
+                        : '—'}
+                    </div>
+                  </div>
+                  <div className="p-4">
+                    <div className="text-[10.5px] font-medium uppercase tracking-wider text-[var(--vs-subtle)]">
+                      Throughput
+                    </div>
+                    <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {gpuVal.tokens_per_sec != null
+                        ? `${gpuVal.tokens_per_sec.toFixed(1)} tok/s`
+                        : '—'}
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--vs-muted)]">
+                      {gpuVal.model ?? '—'}
+                    </div>
+                  </div>
+                  <div className="p-4">
+                    <div className="text-[10.5px] font-medium uppercase tracking-wider text-[var(--vs-subtle)]">
+                      CEGIS Pass Rate
+                    </div>
+                    <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {gpuVal.cegis_pass_rate_pct != null
+                        ? `${gpuVal.cegis_pass_rate_pct.toFixed(1)}%`
+                        : '—'}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--vs-muted)]">
+                      {gpuVal.cases_passed != null && gpuVal.cases_total != null
+                        ? `${gpuVal.cases_passed}/${gpuVal.cases_total} cases`
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Compact @container Responsive Per-Claim-Type Confusion Matrix */}
+            {zg && (
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id={confusionHeadingId} className="text-[14px] font-semibold text-[var(--vs-ink)]">
+                    Per-Claim-Type Confusion Matrix
+                  </h2>
+                  <span className="font-mono text-[11px] tabular-nums text-[var(--vs-muted)]">
+                    slice {zg.slicer.mean_slice_latency_ms.toFixed(3)} ms · verify{' '}
+                    {zg.verifier.mean_verify_latency_ms.toFixed(3)} ms
+                  </span>
+                </div>
+
+                <div className="border-y border-[var(--vs-border)]">
+                  <div className="table-wrapper thin-scroll">
+                    <table
+                      aria-labelledby={confusionHeadingId}
+                      className="vs-table"
+                    >
+                      <thead>
+                        <tr>
+                          <th>Claim Type</th>
+                          <th className="text-right">TP</th>
+                          <th className="text-right">TN</th>
+                          <th className="text-right">FP</th>
+                          <th className="text-right">FN</th>
+                          <th className="text-right">F1</th>
+                        </tr>
+                      </thead>
+                      <tbody className="font-mono tabular-nums">
+                        {Object.entries(zg.verifier.by_claim_type).map(([claimType, m]) => {
+                          const prec = m.tp + m.fp > 0 ? m.tp / (m.tp + m.fp) : 1;
+                          const rec = m.tp + m.fn > 0 ? m.tp / (m.tp + m.fn) : 1;
+                          const f1 = prec + rec > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+                          return (
+                            <tr key={claimType}>
+                              <th className="whitespace-nowrap font-mono font-semibold text-[var(--vs-ink)]">
+                                {claimType}
+                              </th>
+                              <td className="whitespace-nowrap text-right text-emerald-700 dark:text-emerald-400">
+                                {m.tp}
+                              </td>
+                              <td className="whitespace-nowrap text-right text-[var(--vs-muted)]">
+                                {m.tn}
+                              </td>
+                              <td className="whitespace-nowrap text-right text-[var(--vs-subtle)]">
+                                {m.fp}
+                              </td>
+                              <td className="whitespace-nowrap text-right text-[var(--vs-subtle)]">
+                                {m.fn}
+                              </td>
+                              <td className="whitespace-nowrap text-right">
+                                <span className="inline-flex items-center gap-2">
+                                  <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-[var(--vs-border)] sm:inline-block">
+                                    <span
+                                      className="block h-full rounded-full bg-emerald-500"
+                                      style={{ width: `${Math.round(f1 * 100)}%` }}
+                                    />
+                                  </span>
+                                  <span className="font-semibold text-[var(--vs-ink)]">
+                                    {f1.toFixed(4)}
+                                  </span>
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KpiCard({
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  tone: 'emerald' | 'indigo' | 'neutral';
+}) {
+  const valColor =
+    tone === 'emerald'
+      ? 'text-emerald-700 dark:text-emerald-400'
+      : 'text-[var(--vs-ink)]';
+
+  return (
+    <div className="px-4 py-4 first:pl-0 last:pr-0">
+      <div className="text-[10.5px] font-medium uppercase tracking-wider text-[var(--vs-subtle)]">
+        {label}
+      </div>
+      <div className={`mt-1.5 font-mono text-[20px] font-semibold tracking-tight tabular-nums ${valColor}`}>
+        {value}
+      </div>
+      <div className="mt-1 font-mono text-[11px] tabular-nums text-[var(--vs-muted)]">{sub}</div>
+    </div>
+  );
+}

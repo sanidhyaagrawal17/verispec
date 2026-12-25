@@ -1,0 +1,13 @@
+.git
+.venv
+models/*.gguf
+results/*.db*
+results/*.log
+**/.verispec_vault.key
+frontend/node_modules
+frontend/dist-demo
+tests
+scripts/colab
+__pycache__
+.pytest_cache
+.env*

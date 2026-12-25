@@ -1,0 +1,123 @@
+{
+  "model": "base-gemma4:e4b",
+  "base_url": "http://127.0.0.1:11434",
+  "num_ctx": 4096,
+  "timestamp": "2026-12-24T18:33:47.964582+00:00",
+  "sections": {
+    "forgetting": {
+      "coding_passed": 4,
+      "coding_total": 4,
+      "qa_passed": 4,
+      "qa_total": 4,
+      "explain_passed": 4,
+      "explain_total": 4,
+      "verispec_schema_leaks": 0,
+      "coding": [
+        {
+          "id": "code_lru_cache",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "Get 1: 1\nGet 2: 2\nGet 1: -1\nGet 2: 2\nGet 3: -1\nGet 4: 4",
+          "eval_count": 910
+        },
+        {
+          "id": "code_merge_intervals",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "",
+          "eval_count": 1029
+        },
+        {
+          "id": "code_topo_sort",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "",
+          "eval_count": 1055
+        },
+        {
+          "id": "code_balanced_brackets",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "",
+          "eval_count": 985
+        }
+      ],
+      "qa": [
+        {
+          "id": "qa_sql_group_having",
+          "passed": true,
+          "keyword_hits": [
+            "row",
+            "group",
+            "aggregat"
+          ],
+          "schema_leak": false,
+          "output_head": "`WHERE` filters individual rows based on specified conditions *before* they are grouped by the `GROUP BY` clause. In contrast, `HAVING` filters the results of aggregate functions (like `SUM` or `COUNT`) *after* the grouping has been perform"
+        },
+        {
+          "id": "qa_python_gil",
+          "passed": true,
+          "keyword_hits": [
+            "gil",
+            "global interpreter lock",
+            "thread"
+          ],
+          "schema_leak": false,
+          "output_head": "The reason is the **Global Interpreter Lock (GIL)**.\n\nThe GIL is a mutex (lock) that ensures only one thread can execute Python bytecode at any given time, even if you have multiple CPU cores.\n\nFor CPU-bound tasks (tasks that spend most of "
+        },
+        {
+          "id": "qa_http_401_403",
+          "passed": true,
+          "keyword_hits": [
+            "auth",
+            "permission",
+            "forbidden"
+          ],
+          "schema_leak": false,
+          "output_head": "**401 Unauthorized** indicates that the client must authenticate themselves (e.g., provide a valid token or credentials) before the server will grant access. **403 Forbidden** means the client has successfully authenticated, but they lack t"
+        },
+        {
+          "id": "qa_debug_mutable_default",
+          "passed": true,
+          "keyword_hits": [
+            "none",
+            "mutable",
+            "default"
+          ],
+          "schema_leak": false,
+          "output_head": "This is a classic and very common bug in Python, often referred to as the **Mutable Default Argument Trap**.\n\nHere is a detailed explanation of the bug and how to fix it.\n\n---\n\n## 🐞 The Bug: Mutable Default Arguments\n\nThe bug occurs because"
+        }
+      ],
+      "explain": [
+        {
+          "id": "exp_wal",
+          "passed": true,
+          "word_count": 525,
+          "schema_leak": false,
+          "output_head": "This is a common point of confusion because, in its default state, SQLite is designed for single-threaded, sequential access. WAL mode fundamentally changes that design.\n\nHere is the explanation in plain English, broken down by the problem,"
+        },
+        {
+          "id": "exp_tcp_3way",
+          "passed": true,
+          "word_count": 94,
+          "schema_leak": false,
+          "output_head": "The TCP three-way handshake is a polite negotiation that ensures two computers are ready and synchronized before they start sending data. It begins when the client sends a \"SYN\" (synchronize) message to the server, essentially asking, \"Are "
+        },
+        {
+          "id": "exp_index_tradeoff",
+          "passed": true,
+          "word_count": 467,
+          "schema_leak": false,
+          "output_head": "Adding a B-tree index is one of the most common and powerful techniques in database optimization, but like any trade-off, it comes with costs.\n\nHere is one primary benefit and one primary cost of adding a B-tree index.\n\n---\n\n### ✅ One Benef"
+        },
+        {
+          "id": "exp_idempotency",
+          "passed": true,
+          "word_count": 593,
+          "schema_leak": false,
+          "output_head": "This is a fundamental concept in building reliable and robust distributed systems.\n\nAs a helpful software engineering assistant, I will explain the concept, why it matters, and provide a clear example.\n\n---\n\n## 💡 What is an Idempotent REST "
+        }
+      ]
+    }
+  }
+}

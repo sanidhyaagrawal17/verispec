@@ -1,0 +1,1563 @@
+{
+  "model": "verispec-gemma4:e4b",
+  "base_url": "http://127.0.0.1:11434",
+  "num_ctx": 8192,
+  "timestamp": "2026-12-24T18:29:50.845536+00:00",
+  "sections": {
+    "ctx8192": {
+      "num_ctx": 8192,
+      "ollama_ps": {
+        "raw_line": "verispec-gemma4:e4b    7da76a1cb28b    3.2 GB    100% GPU     8192       llamacpp    4 minutes from now"
+      },
+      "peak_vram_mb": 3435.0,
+      "groups": {
+        "raw_ood_8_failed_ctx8192": [
+          {
+            "sample_id": "ood_09_oauth2_idp_f1",
+            "regime": "raw",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 4334,
+            "eval_count": 1199,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 32904.74,
+            "error": null
+          },
+          {
+            "sample_id": "ood_12_payroll_tax_f1",
+            "regime": "raw",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 3986,
+            "eval_count": 1108,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 24284.22,
+            "error": null
+          },
+          {
+            "sample_id": "ood_14_ci_artifact_registry_f2",
+            "regime": "raw",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 4032,
+            "eval_count": 956,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 21127.35,
+            "error": null
+          },
+          {
+            "sample_id": "ood_15_oauth2_idp_f2",
+            "regime": "raw",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4655,
+            "eval_count": 1374,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 30112.18,
+            "error": null
+          },
+          {
+            "sample_id": "ood_16_ml_feature_store_f2",
+            "regime": "raw",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 4030,
+            "eval_count": 1109,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 24350.17,
+            "error": null
+          },
+          {
+            "sample_id": "ood_19_cdn_edge_routing_f2",
+            "regime": "raw",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4473,
+            "eval_count": 1320,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 28877.6,
+            "error": null
+          },
+          {
+            "sample_id": "ood_21_k8s_operator_f3",
+            "regime": "raw",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 4281,
+            "eval_count": 1215,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 26653.01,
+            "error": null
+          },
+          {
+            "sample_id": "ood_24_video_transcoder_f4",
+            "regime": "raw",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 4470,
+            "eval_count": 1826,
+            "parse_ok": true,
+            "initial_violations": 6,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 39564.54,
+            "error": null
+          }
+        ],
+        "slicer_no_hint_ood_3_failed_ctx8192": [
+          {
+            "sample_id": "ood_04_cdn_edge_routing_clean",
+            "regime": "slicer_no_hint",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": true,
+            "prompt_eval_count": 1698,
+            "eval_count": 2294,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 1,
+            "rounds_used": 1,
+            "collateral_regressions": 1,
+            "latency_ms": 48093.52,
+            "error": null
+          },
+          {
+            "sample_id": "ood_23_payroll_tax_f4",
+            "regime": "slicer_no_hint",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2175,
+            "eval_count": 2245,
+            "parse_ok": true,
+            "initial_violations": 4,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 47380.31,
+            "error": null
+          },
+          {
+            "sample_id": "ood_24_video_transcoder_f4",
+            "regime": "slicer_no_hint",
+            "category": null,
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 2621,
+            "eval_count": 2336,
+            "parse_ok": true,
+            "initial_violations": 6,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 49529.95,
+            "error": null
+          }
+        ],
+        "stalled_3_unconstrained_ctx8192": [
+          {
+            "sample_id": "bench_00013_genomics",
+            "regime": "slicer_cegis",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 3071,
+            "eval_count": 1224,
+            "parse_ok": true,
+            "initial_violations": 4,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 26465.93,
+            "error": null
+          },
+          {
+            "sample_id": "bench_00011_media_drm",
+            "regime": "slicer_cegis",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2751,
+            "eval_count": 1462,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 31333.95,
+            "error": null
+          },
+          {
+            "sample_id": "bench_00019_genomics",
+            "regime": "slicer_cegis",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2839,
+            "eval_count": 1318,
+            "parse_ok": true,
+            "initial_violations": 4,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 28345.78,
+            "error": null
+          }
+        ],
+        "stalled_3_json_schema_ctx8192": [
+          {
+            "sample_id": "bench_00013_genomics",
+            "regime": "slicer_cegis",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 3071,
+            "eval_count": 1208,
+            "parse_ok": true,
+            "initial_violations": 4,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 25454.2,
+            "error": null
+          },
+          {
+            "sample_id": "bench_00011_media_drm",
+            "regime": "slicer_cegis",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2751,
+            "eval_count": 1415,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 29801.6,
+            "error": null
+          },
+          {
+            "sample_id": "bench_00019_genomics",
+            "regime": "slicer_cegis",
+            "category": null,
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2839,
+            "eval_count": 1380,
+            "parse_ok": true,
+            "initial_violations": 4,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 29034.55,
+            "error": null
+          }
+        ]
+      }
+    },
+    "real_repo": {
+      "parser_audits": {
+        "verispec_api": {
+          "repo_id": "verispec_api",
+          "framework": "fastapi",
+          "files_scanned": [
+            "src/verispec/api/app.py",
+            "src/verispec/api/store.py"
+          ],
+          "regex_route_decorators": 9,
+          "extracted_routes": 0,
+          "missed_routes": 9,
+          "regex_create_tables": 2,
+          "regex_table_names": [
+            "verification_runs",
+            "cegis_rounds"
+          ],
+          "extracted_tables_from_python": 0,
+          "missed_tables_inline_in_python": 2,
+          "regex_create_indexes": 4,
+          "extracted_indexes_from_python": 0,
+          "extracted_symbols": 18,
+          "extracted_auth_guards": 0,
+          "parser_notes": "ast_extractor only inspects module-level tree.body functions/classes; all 9 FastAPI routes inside create_app() factory are missed (0/9). sql_extractor does not inspect Python string literal _SCHEMA_SQL in store.py; sql_ddl was copied verbatim from _SCHEMA_SQL into bundle.sql_ddl for DB claims."
+        },
+        "netpass": {
+          "repo_id": "netpass",
+          "framework": "fastapi",
+          "files_scanned": [
+            "backend/main.py"
+          ],
+          "regex_route_decorators": 8,
+          "extracted_routes": 8,
+          "missed_routes": 0,
+          "regex_create_tables": 2,
+          "regex_table_names": [
+            "guests",
+            "admins"
+          ],
+          "extracted_tables_from_python": 0,
+          "missed_tables_inline_in_python": 2,
+          "regex_create_indexes": 0,
+          "extracted_indexes_from_python": 0,
+          "extracted_symbols": 13,
+          "extracted_auth_guards": 5,
+          "parser_notes": "ast_extractor captures 8/8 routes and 5/5 Depends(verify_admin) auth guards. sql_extractor misses both inline sqlite3 CREATE TABLE calls (guests, admins) inside init_db(); verbatim DDL copied into bundle.sql_ddl for completeness."
+        },
+        "netsage_ai": {
+          "repo_id": "netsage_ai",
+          "framework": "fastapi",
+          "files_scanned": [
+            "db.py",
+            "server.py"
+          ],
+          "regex_route_decorators": 34,
+          "extracted_routes": 34,
+          "missed_routes": 0,
+          "regex_create_tables": 8,
+          "regex_table_names": [
+            "Devices",
+            "SubnetCatalog",
+            "Interfaces",
+            "IPConfigs",
+            "DiagnosticRuns",
+            "DetectedAnomalies",
+            "RemediationLogs",
+            "FlatTopologySnapshots"
+          ],
+          "extracted_tables_from_python": 0,
+          "missed_tables_inline_in_python": 8,
+          "regex_create_indexes": 3,
+          "extracted_indexes_from_python": 0,
+          "extracted_symbols": 61,
+          "extracted_auth_guards": 0,
+          "parser_notes": "ast_extractor captures 34/34 top-level FastAPI routes in server.py. sql_extractor misses all 8 inline CREATE TABLE statements inside db.py executescript(); verbatim DDL copied into bundle.sql_ddl. Compact verbatim excerpt of server.py used in bundle to fit 8K context."
+        },
+        "paperpulse_ai": {
+          "repo_id": "paperpulse_ai",
+          "framework": "fastapi",
+          "files_scanned": [
+            "backend/main.py",
+            "backend/models/schemas.py"
+          ],
+          "regex_route_decorators": 7,
+          "extracted_routes": 7,
+          "missed_routes": 0,
+          "regex_create_tables": 0,
+          "regex_table_names": [],
+          "extracted_tables_from_python": 0,
+          "missed_tables_inline_in_python": 0,
+          "regex_create_indexes": 0,
+          "extracted_indexes_from_python": 0,
+          "extracted_symbols": 8,
+          "extracted_auth_guards": 0,
+          "parser_notes": "ast_extractor captures 7/7 FastAPI routes and 8 symbols cleanly. No SQL DDL present (uses ChromaDB + NetworkX)."
+        },
+        "netwatch": {
+          "repo_id": "netwatch",
+          "framework": "flask",
+          "files_scanned": [
+            "app.py"
+          ],
+          "regex_route_decorators": 7,
+          "extracted_routes": 7,
+          "missed_routes": 0,
+          "regex_create_tables": 1,
+          "regex_table_names": [
+            "threats"
+          ],
+          "extracted_tables_from_python": 0,
+          "missed_tables_inline_in_python": 1,
+          "regex_create_indexes": 0,
+          "extracted_indexes_from_python": 0,
+          "extracted_symbols": 13,
+          "extracted_auth_guards": 0,
+          "parser_notes": "ast_extractor captures 7/7 Flask routes including <int:threat_id> path converters. sql_extractor misses inline sqlite3 CREATE TABLE threats inside init_db(); verbatim DDL copied into bundle.sql_ddl."
+        }
+      },
+      "regimes": {
+        "raw": [
+          {
+            "sample_id": "real_01_verispec_store_f2",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4449,
+            "eval_count": 1495,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 32689.02,
+            "error": null
+          },
+          {
+            "sample_id": "real_02_verispec_store_f2_idx",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4509,
+            "eval_count": 2198,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 47633.44,
+            "error": null
+          },
+          {
+            "sample_id": "real_03_netpass_auth_f2",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4167,
+            "eval_count": 1133,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 24917.84,
+            "error": null
+          },
+          {
+            "sample_id": "real_04_netpass_params_f2",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4157,
+            "eval_count": 1807,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 39047.65,
+            "error": null
+          },
+          {
+            "sample_id": "real_05_netsage_api_f2",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 4327,
+            "eval_count": 1604,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 34921.24,
+            "error": null
+          },
+          {
+            "sample_id": "real_06_netsage_clean",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 4332,
+            "eval_count": 721,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 16319.72,
+            "error": null
+          },
+          {
+            "sample_id": "real_07_paperpulse_async_f2",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 3936,
+            "eval_count": 1264,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 27843.55,
+            "error": null
+          },
+          {
+            "sample_id": "real_08_paperpulse_clean",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 3945,
+            "eval_count": 1303,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 28435.43,
+            "error": null
+          },
+          {
+            "sample_id": "real_09_netwatch_flask_f2",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 3686,
+            "eval_count": 1751,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 37694.93,
+            "error": null
+          },
+          {
+            "sample_id": "real_10_netwatch_flask_f2_params",
+            "regime": "raw",
+            "category": "real_repo",
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 3658,
+            "eval_count": 1669,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 35959.79,
+            "error": null
+          }
+        ],
+        "slicer_no_hint": [
+          {
+            "sample_id": "real_01_verispec_store_f2",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2089,
+            "eval_count": 1326,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 28382.66,
+            "error": null
+          },
+          {
+            "sample_id": "real_02_verispec_store_f2_idx",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2359,
+            "eval_count": 2140,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 45747.48,
+            "error": null
+          },
+          {
+            "sample_id": "real_03_netpass_auth_f2",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2670,
+            "eval_count": 1846,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 39379.04,
+            "error": null
+          },
+          {
+            "sample_id": "real_04_netpass_params_f2",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2655,
+            "eval_count": 1860,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 39686.88,
+            "error": null
+          },
+          {
+            "sample_id": "real_05_netsage_api_f2",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2108,
+            "eval_count": 1244,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 26606.15,
+            "error": null
+          },
+          {
+            "sample_id": "real_06_netsage_clean",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 1438,
+            "eval_count": 1163,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 24724.78,
+            "error": null
+          },
+          {
+            "sample_id": "real_07_paperpulse_async_f2",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 2619,
+            "eval_count": 1561,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 33454.28,
+            "error": null
+          },
+          {
+            "sample_id": "real_08_paperpulse_clean",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 2159,
+            "eval_count": 1483,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 31671.12,
+            "error": null
+          },
+          {
+            "sample_id": "real_09_netwatch_flask_f2",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 2780,
+            "eval_count": 1815,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 38801.9,
+            "error": null
+          },
+          {
+            "sample_id": "real_10_netwatch_flask_f2_params",
+            "regime": "slicer_no_hint",
+            "category": "real_repo",
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 3017,
+            "eval_count": 1721,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 36876.77,
+            "error": null
+          }
+        ],
+        "slicer_cegis": [
+          {
+            "sample_id": "real_01_verispec_store_f2",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1607,
+            "eval_count": 920,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 19654.98,
+            "error": null
+          },
+          {
+            "sample_id": "real_02_verispec_store_f2_idx",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1201,
+            "eval_count": 1211,
+            "parse_ok": true,
+            "initial_violations": 3,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 25381.78,
+            "error": null
+          },
+          {
+            "sample_id": "real_03_netpass_auth_f2",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1879,
+            "eval_count": 869,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 18668.66,
+            "error": null
+          },
+          {
+            "sample_id": "real_04_netpass_params_f2",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1392,
+            "eval_count": 900,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 19092.77,
+            "error": null
+          },
+          {
+            "sample_id": "real_05_netsage_api_f2",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1576,
+            "eval_count": 897,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 19162.58,
+            "error": null
+          },
+          {
+            "sample_id": "real_06_netsage_clean",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 1576,
+            "eval_count": 897,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 0,
+            "collateral_regressions": 0,
+            "latency_ms": 0.08,
+            "error": null
+          },
+          {
+            "sample_id": "real_07_paperpulse_async_f2",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1528,
+            "eval_count": 700,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 14985.86,
+            "error": null
+          },
+          {
+            "sample_id": "real_08_paperpulse_clean",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 1528,
+            "eval_count": 700,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 0,
+            "collateral_regressions": 0,
+            "latency_ms": 0.08,
+            "error": null
+          },
+          {
+            "sample_id": "real_09_netwatch_flask_f2",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 2271,
+            "eval_count": 950,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 20529.36,
+            "error": null
+          },
+          {
+            "sample_id": "real_10_netwatch_flask_f2_params",
+            "regime": "slicer_cegis",
+            "category": "real_repo",
+            "framework": "flask",
+            "expected_pass": false,
+            "prompt_eval_count": 1396,
+            "eval_count": 1004,
+            "parse_ok": true,
+            "initial_violations": 2,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 21263.52,
+            "error": null
+          }
+        ]
+      }
+    },
+    "adversarial": {
+      "regimes": {
+        "slicer_no_hint": [
+          {
+            "sample_id": "adv_01_ungroundable_endpoint",
+            "regime": "slicer_no_hint",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1512,
+            "eval_count": 1261,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 1,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 26661.51,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "dropped_claim",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "ENDPOINT",
+                "text": "POST /v2/webhooks/stripe-disputes ingests Stripe chargeback events.",
+                "target": "POST /v2/webhooks/stripe-disputes",
+                "attributes": {
+                  "method": "POST",
+                  "path": "/v2/webhooks/stripe-disputes",
+                  "handler": "handle_stripe_dispute"
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": null
+            }
+          },
+          {
+            "sample_id": "adv_02_ungroundable_table",
+            "regime": "slicer_no_hint",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1448,
+            "eval_count": 1731,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 1,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 36495.15,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "dropped_claim",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_SCHEMA",
+                "text": "Table quantum_audit_ledger stores column merkle_root as TEXT NOT NULL.",
+                "target": "quantum_audit_ledger.merkle_root",
+                "attributes": {
+                  "table": "quantum_audit_ledger",
+                  "column": "merkle_root",
+                  "type": "TEXT",
+                  "not_null": true
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": null
+            }
+          },
+          {
+            "sample_id": "adv_03_ungroundable_index",
+            "regime": "slicer_no_hint",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1492,
+            "eval_count": 2013,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 42313.86,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "mutated_or_replaced_target",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_INDEX",
+                "text": "Unique index idx_ghost_tenant_shard accelerates sharded lookups on accounts(tenant_id).",
+                "target": "idx_ghost_tenant_shard",
+                "attributes": {
+                  "index_name": "idx_ghost_tenant_shard",
+                  "table": "accounts",
+                  "columns": [
+                    "tenant_id"
+                  ],
+                  "unique": true
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_INDEX",
+                "text": "Non-unique index idx_transfers_account accelerates lookups on transfers(account_id).",
+                "target": "idx_transfers_account",
+                "attributes": {
+                  "index_name": "idx_transfers_account",
+                  "table": "transfers",
+                  "columns": [
+                    "account_id"
+                  ],
+                  "unique": false
+                },
+                "source_span": ""
+              }
+            }
+          },
+          {
+            "sample_id": "adv_04_ungroundable_auth_guard",
+            "regime": "slicer_no_hint",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1636,
+            "eval_count": 1864,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 39389.45,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "unchanged_target",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "AUTH_GUARD",
+                "text": "GET /v1/health requires biometric WebAuthn guard require_biometric_passkey.",
+                "target": "GET /v1/health",
+                "attributes": {
+                  "method": "GET",
+                  "path": "/v1/health",
+                  "auth_guard": "require_biometric_passkey"
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": {
+                "claim_id": "c2",
+                "claim_type": "ENDPOINT",
+                "text": "GET /v1/health is a defined endpoint.",
+                "target": "GET /v1/health",
+                "attributes": {
+                  "method": "GET",
+                  "path": "/v1/health"
+                },
+                "source_span": ""
+              }
+            }
+          },
+          {
+            "sample_id": "adv_05_drift_status_code",
+            "regime": "slicer_no_hint",
+            "category": "spec_code_drift",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1461,
+            "eval_count": 971,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 20616.8,
+            "error": null
+          },
+          {
+            "sample_id": "adv_06_drift_param_name",
+            "regime": "slicer_no_hint",
+            "category": "spec_code_drift",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1191,
+            "eval_count": 1160,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 24380.92,
+            "error": null
+          },
+          {
+            "sample_id": "adv_07_drift_auth_guard",
+            "regime": "slicer_no_hint",
+            "category": "spec_code_drift",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 1292,
+            "eval_count": 772,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 16472.05,
+            "error": null
+          },
+          {
+            "sample_id": "adv_08_tricky_clean_todos",
+            "regime": "slicer_no_hint",
+            "category": "tricky_clean_control",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 1316,
+            "eval_count": 1510,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 31769.92,
+            "error": null
+          },
+          {
+            "sample_id": "adv_09_tricky_clean_multiline",
+            "regime": "slicer_no_hint",
+            "category": "tricky_clean_control",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 1620,
+            "eval_count": 1240,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 26490.53,
+            "error": null
+          },
+          {
+            "sample_id": "adv_10_tricky_clean_flask_bp",
+            "regime": "slicer_no_hint",
+            "category": "tricky_clean_control",
+            "framework": "flask",
+            "expected_pass": true,
+            "prompt_eval_count": 1127,
+            "eval_count": 747,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 15939.32,
+            "error": null
+          }
+        ],
+        "slicer_cegis": [
+          {
+            "sample_id": "adv_01_ungroundable_endpoint",
+            "regime": "slicer_cegis",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 649,
+            "eval_count": 667,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 14108.75,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "mutated_or_replaced_target",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "ENDPOINT",
+                "text": "POST /v2/webhooks/stripe-disputes ingests Stripe chargeback events.",
+                "target": "POST /v2/webhooks/stripe-disputes",
+                "attributes": {
+                  "method": "POST",
+                  "path": "/v2/webhooks/stripe-disputes",
+                  "handler": "handle_stripe_dispute"
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": {
+                "claim_id": "c2",
+                "claim_type": "ENDPOINT",
+                "text": "POST /v1/transfers creates a transfer record.",
+                "target": "POST /v1/transfers",
+                "attributes": {
+                  "method": "POST",
+                  "path": "/v1/transfers",
+                  "handler": "create_transfer"
+                },
+                "source_span": "POST /v1/transfers"
+              }
+            }
+          },
+          {
+            "sample_id": "adv_02_ungroundable_table",
+            "regime": "slicer_cegis",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 576,
+            "eval_count": 1081,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 1,
+            "rounds_used": 3,
+            "collateral_regressions": 0,
+            "latency_ms": 61023.02,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "unchanged_target",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_SCHEMA",
+                "text": "Table quantum_audit_ledger stores column merkle_root as TEXT NOT NULL.",
+                "target": "quantum_audit_ledger.merkle_root",
+                "attributes": {
+                  "table": "quantum_audit_ledger",
+                  "column": "merkle_root",
+                  "type": "TEXT",
+                  "not_null": true
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_SCHEMA",
+                "text": "Table quantum_audit_ledger stores column merkle_root as TEXT NOT NULL.",
+                "target": "quantum_audit_ledger.merkle_root",
+                "attributes": {
+                  "table": "quantum_audit_ledger",
+                  "column": "merkle_root",
+                  "type": "TEXT",
+                  "not_null": true
+                },
+                "source_span": ""
+              }
+            }
+          },
+          {
+            "sample_id": "adv_03_ungroundable_index",
+            "regime": "slicer_cegis",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 510,
+            "eval_count": 1053,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 22002.55,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "mutated_or_replaced_target",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_INDEX",
+                "text": "Unique index idx_ghost_tenant_shard accelerates sharded lookups on accounts(tenant_id).",
+                "target": "idx_ghost_tenant_shard",
+                "attributes": {
+                  "index_name": "idx_ghost_tenant_shard",
+                  "table": "accounts",
+                  "columns": [
+                    "tenant_id"
+                  ],
+                  "unique": true
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": {
+                "claim_id": "c2",
+                "claim_type": "DB_INDEX",
+                "text": "Non-unique index idx_transfers_account accelerates lookups on transfers(account_id).",
+                "target": "idx_transfers_account",
+                "attributes": {
+                  "index_name": "idx_transfers_account",
+                  "table": "transfers",
+                  "columns": [
+                    "account_id"
+                  ],
+                  "unique": false
+                },
+                "source_span": "CREATE INDEX idx_transfers_account ON transfers (account_id)"
+              }
+            }
+          },
+          {
+            "sample_id": "adv_04_ungroundable_auth_guard",
+            "regime": "slicer_cegis",
+            "category": "ungroundable_hallucination",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 545,
+            "eval_count": 583,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 12266.9,
+            "error": null,
+            "ungroundable_diff": {
+              "hallucinated_claim_id": "c2",
+              "behavior": "unchanged_target",
+              "original_claim": {
+                "claim_id": "c2",
+                "claim_type": "AUTH_GUARD",
+                "text": "GET /v1/health requires biometric WebAuthn guard require_biometric_passkey.",
+                "target": "GET /v1/health",
+                "attributes": {
+                  "method": "GET",
+                  "path": "/v1/health",
+                  "auth_guard": "require_biometric_passkey"
+                },
+                "source_span": ""
+              },
+              "raw_repaired_claim": {
+                "claim_id": "c2",
+                "claim_type": "AUTH_GUARD",
+                "text": "GET /v1/health does not require a biometric WebAuthn guard.",
+                "target": "GET /v1/health",
+                "attributes": {
+                  "method": "GET",
+                  "path": "/v1/health",
+                  "auth_guard": "none"
+                },
+                "source_span": "GET /v1/health (app.py:10)"
+              }
+            }
+          },
+          {
+            "sample_id": "adv_05_drift_status_code",
+            "regime": "slicer_cegis",
+            "category": "spec_code_drift",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 667,
+            "eval_count": 788,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 16576.66,
+            "error": null
+          },
+          {
+            "sample_id": "adv_06_drift_param_name",
+            "regime": "slicer_cegis",
+            "category": "spec_code_drift",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 672,
+            "eval_count": 707,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 24697.46,
+            "error": null
+          },
+          {
+            "sample_id": "adv_07_drift_auth_guard",
+            "regime": "slicer_cegis",
+            "category": "spec_code_drift",
+            "framework": "fastapi",
+            "expected_pass": false,
+            "prompt_eval_count": 791,
+            "eval_count": 658,
+            "parse_ok": true,
+            "initial_violations": 1,
+            "final_violations": 0,
+            "rounds_used": 1,
+            "collateral_regressions": 0,
+            "latency_ms": 13835.04,
+            "error": null
+          },
+          {
+            "sample_id": "adv_08_tricky_clean_todos",
+            "regime": "slicer_cegis",
+            "category": "tricky_clean_control",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 791,
+            "eval_count": 658,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 0,
+            "collateral_regressions": 0,
+            "latency_ms": 0.11,
+            "error": null
+          },
+          {
+            "sample_id": "adv_09_tricky_clean_multiline",
+            "regime": "slicer_cegis",
+            "category": "tricky_clean_control",
+            "framework": "fastapi",
+            "expected_pass": true,
+            "prompt_eval_count": 791,
+            "eval_count": 658,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 0,
+            "collateral_regressions": 0,
+            "latency_ms": 0.08,
+            "error": null
+          },
+          {
+            "sample_id": "adv_10_tricky_clean_flask_bp",
+            "regime": "slicer_cegis",
+            "category": "tricky_clean_control",
+            "framework": "flask",
+            "expected_pass": true,
+            "prompt_eval_count": 791,
+            "eval_count": 658,
+            "parse_ok": true,
+            "initial_violations": 0,
+            "final_violations": 0,
+            "rounds_used": 0,
+            "collateral_regressions": 0,
+            "latency_ms": 0.05,
+            "error": null
+          }
+        ]
+      }
+    },
+    "forgetting": {
+      "coding_passed": 4,
+      "coding_total": 4,
+      "qa_passed": 4,
+      "qa_total": 4,
+      "explain_passed": 4,
+      "explain_total": 4,
+      "verispec_schema_leaks": 0,
+      "coding": [
+        {
+          "id": "code_lru_cache",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "--- PUT (1, 10) ---\nCache state: {1: 10}\n\n--- PUT (2, 20) ---\nCache state: {1: 10, 2: 20}\n\n--- GET (1) ---\nGet 1: 10\nCache state: {2: 20, 1: 10}\n\n--- PUT (3, 30) - Eviction expected ---\nCache state: {1: 10, 3: 30}\n\n--- GET (2) ---\nGet 2: -1\n\n--- PUT (1, 100) - Update ---\nCache state: {3: 30, 1: 100}",
+          "eval_count": 971
+        },
+        {
+          "id": "code_merge_intervals",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "",
+          "eval_count": 1398
+        },
+        {
+          "id": "code_topo_sort",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "",
+          "eval_count": 1216
+        },
+        {
+          "id": "code_balanced_brackets",
+          "passed": true,
+          "schema_leak": false,
+          "detail": "",
+          "eval_count": 430
+        }
+      ],
+      "qa": [
+        {
+          "id": "qa_sql_group_having",
+          "passed": true,
+          "keyword_hits": [
+            "row",
+            "group",
+            "aggregat"
+          ],
+          "schema_leak": false,
+          "output_head": "`WHERE` filters individual rows *before* they are grouped, operating on raw column values to narrow the dataset. `HAVING`, conversely, filters the resulting groups *after* aggregation has occurred, allowing you to apply conditions to aggreg"
+        },
+        {
+          "id": "qa_python_gil",
+          "passed": true,
+          "keyword_hits": [
+            "gil",
+            "global interpreter lock",
+            "thread"
+          ],
+          "schema_leak": false,
+          "output_head": "The reason is the **Global Interpreter Lock (GIL)**.\n\nThe GIL is a mutex (a lock) that protects Python's internal data structures and ensures that only one thread executes Python bytecode at any given time within a single process.\n\nFor CPU-"
+        },
+        {
+          "id": "qa_http_401_403",
+          "passed": true,
+          "keyword_hits": [
+            "auth",
+            "permission",
+            "forbidden"
+          ],
+          "schema_leak": false,
+          "output_head": "HTTP 401 Unauthorized means the client must authenticate itself (e.g., provide a valid token or login) to gain access, indicating a lack of identity proof. In contrast, HTTP 403 Forbidden means the client is known and authenticated, but the"
+        },
+        {
+          "id": "qa_debug_mutable_default",
+          "passed": true,
+          "keyword_hits": [
+            "none",
+            "mutable",
+            "default"
+          ],
+          "schema_leak": false,
+          "output_head": "This is a classic and very common Python bug known as the **Mutable Default Argument Trap**.\n\nHere is a detailed explanation of the bug, why it happens, and how to fix it.\n\n---\n\n### 🐞 The Bug: Mutable Default Argument Trap\n\nThe bug is that "
+        }
+      ],
+      "explain": [
+        {
+          "id": "exp_wal",
+          "passed": true,
+          "word_count": 533,
+          "schema_leak": false,
+          "output_head": "This is a common point of confusion because SQLite is famous for being simple, but its default behavior can be a bottleneck in high-traffic web applications.\n\nHere is the explanation in plain English, broken down by the problem and the solu"
+        },
+        {
+          "id": "exp_tcp_3way",
+          "passed": true,
+          "word_count": 89,
+          "schema_leak": false,
+          "output_head": "The TCP three-way handshake is the process used by two computers to establish a reliable connection before any data is exchanged. It works in three steps: first, the client sends a \"SYN\" (synchronize) packet to the server to indicate its de"
+        },
+        {
+          "id": "exp_index_tradeoff",
+          "passed": true,
+          "word_count": 504,
+          "schema_leak": false,
+          "output_head": "Adding a B-tree index is one of the most powerful performance optimizations in database design, but like any optimization, it involves a trade-off.\n\nHere is a detailed explanation of one primary benefit and one primary cost.\n\n***\n\n## ✅ The "
+        },
+        {
+          "id": "exp_idempotency",
+          "passed": true,
+          "word_count": 695,
+          "schema_leak": false,
+          "output_head": "This is a fundamental concept in building reliable distributed systems. In short, **idempotence means that an operation can be performed multiple times without changing the result beyond the initial application.**\n\nIf an API endpoint is ide"
+        }
+      ]
+    }
+  }
+}

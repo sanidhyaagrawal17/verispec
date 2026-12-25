@@ -1,0 +1,41 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  darkMode: 'class',
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        canvas: 'var(--vs-canvas)',
+        surface: 'var(--vs-surface)',
+        subtle: 'var(--vs-hover)',
+        border: 'var(--vs-border)',
+        'border-strong': 'var(--vs-border-strong)',
+        ink: 'var(--vs-ink)',
+        secondary: 'var(--vs-muted)',
+        muted: 'var(--vs-subtle)',
+        'code-bg': '#13171E',
+        'code-gutter': '#13171E',
+        'code-bar': '#181D26',
+        'code-line': '#262C36',
+        verified: '#059669',
+        'verified-soft': '#ECFDF5',
+        'verified-ink': '#065F46',
+        violation: '#E11D48',
+        'violation-soft': '#FFF1F2',
+        'violation-ink': '#9F1239',
+        repair: '#D97706',
+        'repair-soft': '#FFFBEB',
+        'repair-ink': '#92400E',
+        accent: '#2563EB',
+        'accent-soft': '#EFF6FF',
+        'accent-ink': '#1D4ED8',
+      },
+      fontFamily: {
+        headline: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"Instrument Sans"', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+      },
+    },
+  },
+  plugins: [],
+};

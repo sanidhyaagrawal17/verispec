@@ -1,0 +1,6 @@
+{
+  "revision": 5,
+  "action": "run_stages",
+  "stages": ["stage4"],
+  "extra_args": {}
+}

@@ -1,0 +1,19 @@
+services:
+  verispec:
+    environment:
+      VERISPEC_MOCK_LLM: "false"
+      VERISPEC_LLM_BASE_URL: "http://ollama:11434"
+      VERISPEC_LLM_MODEL: "${VERISPEC_LLM_MODEL:-verispec-gemma4:e4b}"
+    depends_on:
+      ollama:
+        condition: service_started
+
+  ollama:
+    profiles: []
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

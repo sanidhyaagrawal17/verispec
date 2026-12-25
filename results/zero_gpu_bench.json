@@ -1,0 +1,93 @@
+{
+  "bench_file": "D:\\verispec\\data\\verispec_bench.jsonl",
+  "cases": 500,
+  "domains": [
+    "customs",
+    "fleet_iot",
+    "genomics",
+    "grid_energy",
+    "media_drm",
+    "underwriting"
+  ],
+  "frameworks": {
+    "fastapi": 234,
+    "flask": 266
+  },
+  "total_claims": 2874,
+  "slicer": {
+    "mean_full_tokens": 3061.48,
+    "mean_sliced_tokens": 838.24,
+    "mean_token_reduction_pct": 72.52,
+    "min_token_reduction_pct": 53.41,
+    "mean_slice_latency_ms": 0.247
+  },
+  "verifier": {
+    "tp": 901,
+    "tn": 1973,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "fpr": 0.0,
+    "mean_verify_latency_ms": 0.21,
+    "by_claim_type": {
+      "ENDPOINT": {
+        "tp": 103,
+        "tn": 258,
+        "fp": 0,
+        "fn": 0
+      },
+      "DB_INDEX": {
+        "tp": 111,
+        "tn": 252,
+        "fp": 0,
+        "fn": 0
+      },
+      "RESPONSE_STATUS": {
+        "tp": 114,
+        "tn": 247,
+        "fp": 0,
+        "fn": 0
+      },
+      "AUTH_GUARD": {
+        "tp": 118,
+        "tn": 239,
+        "fp": 0,
+        "fn": 0
+      },
+      "SYMBOL_SIGNATURE": {
+        "tp": 104,
+        "tn": 260,
+        "fp": 0,
+        "fn": 0
+      },
+      "PARAMETER": {
+        "tp": 111,
+        "tn": 240,
+        "fp": 0,
+        "fn": 0
+      },
+      "TEST_METRIC": {
+        "tp": 131,
+        "tn": 224,
+        "fp": 0,
+        "fn": 0
+      },
+      "DB_SCHEMA": {
+        "tp": 109,
+        "tn": 253,
+        "fp": 0,
+        "fn": 0
+      }
+    }
+  },
+  "cegis_offline": {
+    "cases_with_violations": 400,
+    "converged_cases": 380,
+    "convergence_pct": 95.0,
+    "initial_violations_total": 901,
+    "final_violations_total": 20,
+    "collateral_regressions_total": 0
+  }
+}

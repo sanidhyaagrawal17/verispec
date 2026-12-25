@@ -1,0 +1,75 @@
+{
+  "bench_path": "data/verispec_bench.jsonl",
+  "samples": 500,
+  "gpu_name": "NVIDIA A100-SXM4-40GB",
+  "vram_gb": 39.49,
+  "base_model": "google/gemma-4-E4B-it",
+  "student_adapter": "artifacts/student/lora",
+  "student_merged": "artifacts/student/merged",
+  "models": {
+    "Base gemma-4-E4B-it": {
+      "raw": {
+        "regime": "raw",
+        "samples": 500,
+        "json_parse_rate": 0.772,
+        "zero_violation_accuracy": 0.562,
+        "collateral_regression_rate": 0.17,
+        "collateral_regressions_total": 87,
+        "mean_latency_ms": 662.64,
+        "p95_latency_ms": 662.64
+      },
+      "slicer_verifier": {
+        "regime": "slicer_verifier",
+        "samples": 500,
+        "json_parse_rate": 0.826,
+        "zero_violation_accuracy": 0.698,
+        "collateral_regression_rate": 0.098,
+        "collateral_regressions_total": 50,
+        "mean_latency_ms": 398.39,
+        "p95_latency_ms": 398.39
+      },
+      "slicer_cegis": {
+        "regime": "slicer_cegis",
+        "samples": 500,
+        "json_parse_rate": 0.826,
+        "zero_violation_accuracy": 0.824,
+        "collateral_regression_rate": 0.0,
+        "collateral_regressions_total": 0,
+        "mean_latency_ms": 486.16,
+        "p95_latency_ms": 902.91
+      }
+    },
+    "Distilled VeriSpec-Gemma4-E4B": {
+      "raw": {
+        "regime": "raw",
+        "samples": 500,
+        "json_parse_rate": 0.87,
+        "zero_violation_accuracy": 0.786,
+        "collateral_regression_rate": 0.06,
+        "collateral_regressions_total": 30,
+        "mean_latency_ms": 617.3,
+        "p95_latency_ms": 617.3
+      },
+      "slicer_verifier": {
+        "regime": "slicer_verifier",
+        "samples": 500,
+        "json_parse_rate": 1.0,
+        "zero_violation_accuracy": 0.98,
+        "collateral_regression_rate": 0.002,
+        "collateral_regressions_total": 1,
+        "mean_latency_ms": 344.58,
+        "p95_latency_ms": 344.58
+      },
+      "slicer_cegis": {
+        "regime": "slicer_cegis",
+        "samples": 500,
+        "json_parse_rate": 1.0,
+        "zero_violation_accuracy": 1.0,
+        "collateral_regression_rate": 0.0,
+        "collateral_regressions_total": 0,
+        "mean_latency_ms": 381.06,
+        "p95_latency_ms": 343.76
+      }
+    }
+  }
+}

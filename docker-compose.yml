@@ -1,0 +1,68 @@
+services:
+  verispec:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: verispec:latest
+    container_name: verispec-app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      VERISPEC_ENV: "production"
+      VERISPEC_COOKIE_SECURE: "${VERISPEC_COOKIE_SECURE:-true}"
+      VERISPEC_TRUST_PROXY: "${VERISPEC_TRUST_PROXY:-true}"
+      VERISPEC_PROXY_MODE: "${VERISPEC_PROXY_MODE:-cloudflare}"
+      VERISPEC_ALLOWED_SCAN_ROOTS: ""
+      VERISPEC_ALLOW_REGISTRATION: "${VERISPEC_ALLOW_REGISTRATION:-false}"
+      VERISPEC_BOOTSTRAP_FIRST_ADMIN: "false"
+      VERISPEC_LLM_KEEP_ALIVE: "30s"
+      VERISPEC_VAULT_KEY: "${VERISPEC_VAULT_KEY:?Set a 32-byte base64/hex VERISPEC_VAULT_KEY}"
+      VERISPEC_PUBLIC_BASE_URL: "${VERISPEC_PUBLIC_BASE_URL:-}"
+      VERISPEC_MOCK_LLM: "${VERISPEC_MOCK_LLM:-true}"
+      VERISPEC_LLM_BASE_URL: "${VERISPEC_LLM_BASE_URL:-http://ollama:11434}"
+      VERISPEC_LLM_MODEL: "${VERISPEC_LLM_MODEL:-verispec-gemma4:e4b}"
+      VERISPEC_LLM_API_KEY: "${VERISPEC_LLM_API_KEY:-ollama}"
+      VERISPEC_CORS_ORIGINS: "${VERISPEC_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}"
+      VERISPEC_DB_PATH: "/app/data/verispec_audit.db"
+      VERISPEC_RESULTS_DIR: "/app/results"
+      VERISPEC_STATIC_DIR: "/app/frontend/dist"
+    volumes:
+      - verispec_data:/app/data
+      - ./results:/app/results:ro
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  ollama:
+    profiles: ["ollama"]
+    image: ollama/ollama:latest
+    container_name: verispec-ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_KV_CACHE_TYPE: "q8_0"
+      OLLAMA_KEEP_ALIVE: "30s"
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./Modelfile.verispec:/models/Modelfile.verispec:ro
+      - ./models:/models/models:ro
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  verispec_data:
+  ollama_data:
