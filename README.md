@@ -9,7 +9,10 @@ VeriSpec grounds pull-request claims against extracted ground truth from Python 
 ![React 18 + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
 ![Model Gemma-4-E4B](https://img.shields.io/badge/SLM-Distilled%20Gemma--4--E4B%20GGUF-FF6F00)
 ![Tests 104 passed](https://img.shields.io/badge/Tests-104%20pytest%20passed-2ea44f)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9)](https://sanidhyaagrawal17.github.io/verispec/)
 ![License Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue)
+
+**[Try the Live Zero-Backend Interactive Showcase](https://sanidhyaagrawal17.github.io/verispec/)** — no server, GPU, or install required.
 
 ---
 
@@ -213,6 +216,8 @@ Sources: [`results/blindspot_audit.json`](results/blindspot_audit.json), [`resul
 ## Quickstart (3 Modes)
 
 ### Mode A — Instant Static Interactive Showcase (Zero Backend, Zero GPU)
+
+Try the live hosted demo directly at **[https://sanidhyaagrawal17.github.io/verispec/](https://sanidhyaagrawal17.github.io/verispec/)**, or build it locally:
 
 ```bash
 cd frontend
