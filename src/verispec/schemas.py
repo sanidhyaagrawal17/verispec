@@ -91,6 +91,18 @@ class VerificationResult(BaseModel):
     verify_latency_ms: float
 
 
+class RemovedClaim(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    claim_id: str
+    claim_type: ClaimType
+    original_text: str
+    target: str = ""
+    reason: str = ""
+    violation_types: list[str] = Field(default_factory=list)
+    round_idx: int = 1
+
+
 class CEGISRound(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -98,6 +110,7 @@ class CEGISRound(BaseModel):
     claims: list[Claim]
     verification: VerificationResult
     repaired_text: str
+    removed_claim_ids: list[str] = Field(default_factory=list)
 
 
 class CEGISResult(BaseModel):
@@ -112,3 +125,4 @@ class CEGISResult(BaseModel):
     final_text: str
     history: list[CEGISRound] = Field(default_factory=list)
     was_tainted: bool = False
+    removed_claims: list[RemovedClaim] = Field(default_factory=list)

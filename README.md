@@ -8,11 +8,21 @@ VeriSpec grounds pull-request claims against extracted ground truth from Python 
 ![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
 ![React 18 + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
 ![Model Gemma-4-E4B](https://img.shields.io/badge/SLM-Distilled%20Gemma--4--E4B%20GGUF-FF6F00)
-![Tests 104 passed](https://img.shields.io/badge/Tests-104%20pytest%20passed-2ea44f)
+![Tests 159 passed](https://img.shields.io/badge/Tests-159%20pytest%20passed-2ea44f)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9)](https://sanidhyaagrawal17.github.io/verispec/)
 ![License Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue)
 
 **[Try the Live Zero-Backend Interactive Showcase](https://sanidhyaagrawal17.github.io/verispec/)** — no server, GPU, or install required.
+
+---
+
+## Interactive Workbench Preview
+
+![VeriSpec Review Workspace — Inline Violation & Side-by-Side AI Risk Summary](docs/assets/review-workspace.png)
+
+| Closed-Loop CEGIS Auto-Repair | Ground-Truth Inspector |
+| :---: | :---: |
+| ![VeriSpec Closed-Loop CEGIS Auto-Repair — Word-Level Diff & Zero-Regression Trace](docs/assets/cegis-diff.png) | ![VeriSpec Ground-Truth Inspector — Extracted AST Routes, Auth Guards & SQL Schemas](docs/assets/rules-ast.png) |
 
 ---
 
@@ -31,9 +41,9 @@ Code-review LLMs asked to audit PR descriptions routinely hallucinate missing ro
 ```mermaid
 flowchart LR
     subgraph Extract["1. Ground-Truth Extractors"]
-        A1["Python AST\n(FastAPI / Flask)"]
+        A1["Python AST\n(FastAPI / Flask factories, routers, add_url_rule)"]
         A2["OpenAPI\n3.0 / 3.1 YAML"]
-        A3["SQL DDL\n(.sql files)"]
+        A3["SQL DDL\n(.sql + inline Python SQLite)"]
         A4["Pytest & Coverage\nLogs"]
     end
 
@@ -45,7 +55,7 @@ flowchart LR
 
     subgraph Repair["3. Closed-Loop CEGIS Auto-Repair"]
         L["verispec-gemma4:e4b\n(Ollama Q4_K_M / OpenAI-Compat / Mock)"]
-        R["Re-Verify & Diff Trace\n(Zero Regression Gate)"]
+        R["Re-Verify, Remove Ungroundable & Diff Trace\n(Zero Regression Gate)"]
     end
 
     subgraph Surface["4. Interfaces"]
@@ -68,7 +78,11 @@ flowchart LR
 
 ---
 
-## Core Platform Capabilities (v5.2)
+## Core Platform Capabilities (v6.0)
+
+- **2-pass repo-wide AST extraction**: resolves cross-file `include_router` / `register_blueprint` mounts, factory-scoped routers, router/mount `dependencies`, and imperative `add_url_rule` / `add_api_route` registrations.
+- **AST-based inline Python SQLite/SQL DDL extraction**: extracts `CREATE TABLE` and `CREATE INDEX` statements from inline Python strings with `schema.sql` precedence and docstring/prose exclusion.
+- **Deterministic-gated `remove_ungroundable` CEGIS action**: supports explicit claim retraction with a `RemovedClaim` audit trail while hard-rejecting attempts to remove passing claims or repairable value mismatches.
 
 ### 1. Deterministic 8-Rule Verification Engine
 
@@ -240,15 +254,16 @@ Outputs a self-contained static bundle to `frontend/dist-demo/`.
    export VERISPEC_MOCK_LLM=true
    uvicorn verispec.api.app:app --host 127.0.0.1 --port 8000
    ```
-3. **Local GPU Ollama Mode:** place the exported `Q4_K_M` GGUF at `./models/verispec-gemma4-e4b-q4_k_m.gguf` and register it with [`Modelfile.verispec`](Modelfile.verispec):
+3. **Local GPU Ollama Mode (Plug-and-Play or Distilled):** pull the stock Gemma 4 model directly in one command for instant local runs:
    ```bash
-   ollama create verispec-gemma4:e4b -f Modelfile.verispec
+   ollama pull gemma4:e4b
    export VERISPEC_MOCK_LLM=false
    export VERISPEC_LLM_BASE_URL=http://localhost:11434
-   export VERISPEC_LLM_MODEL=verispec-gemma4:e4b
+   export VERISPEC_LLM_MODEL=gemma4:e4b
    export VERISPEC_LLM_API_KEY=ollama
    uvicorn verispec.api.app:app --host 127.0.0.1 --port 8000
    ```
+   Optionally, to run the distilled `Q4_K_M` checkpoint (reproducible via [`scripts/colab/`](scripts/colab/)), place `./models/verispec-gemma4-e4b-q4_k_m.gguf`, register it with `ollama create verispec-gemma4:e4b -f Modelfile.verispec`, and set `VERISPEC_LLM_MODEL=verispec-gemma4:e4b`.
    *(On Windows PowerShell, use `$env:VAR = "value"` and `.\.venv\Scripts\uvicorn.exe`.)*
 
 ### Mode C — Docker Compose (Loopback-Hardened Defaults)
@@ -375,9 +390,8 @@ Additional tracked evaluation and training scripts:
 
 ### Honest Scope Limits & Untested Surfaces
 
-- **AST extractor scope**: Targets FastAPI and Flask routes declared at module top level. In the real-repo audit ([`results/blindspot_audit.md`](results/blindspot_audit.md)), routes registered inside an app-factory function (`create_app()`) were missed (`0/9` on `verispec_api`), whereas top-level routes hit `100%` (`netpass 8/8`, `netsage_ai 34/34`, `paperpulse_ai 7/7`, `netwatch 7/7`).
-- **SQL DDL extractor scope**: Parses `.sql` DDL files rather than inline Python `sqlite3` SQL string literals (`0` inline Python tables extracted across the 5 audited repos).
-- **No `ungroundable` / `remove` repair action**: In the adversarial suite, CEGIS passed `9/10` (`0` regressions), but under hallucinated/ungroundable claims (`adv_01` / `adv_03`) the repair schema forces remapping instead of rejecting/removing the bogus claim.
+- **v5.2 baseline vs. v6.0 fixes**: The tracked [`results/blindspot_audit.md`](results/blindspot_audit.md) artifact captured the v5.2 baseline (`0/9` factory routes on `verispec_api`, `0` inline Python SQLite tables, and no `remove_ungroundable` action). v6.0 closed all three gaps (verified: `39` routes, `10` SQL tables, and `10` indexes extracted on VeriSpec's own `app.py` + `store.py`; `10/10` real-repo bench rows passing with `sql_ddl=""`; and `adv_01`–`adv_04` retractable / `adv_05`–`adv_07` repair-only in the `159`-test pytest suite).
+- **Remaining extractor limits**: Dynamically constructed runtime routes and ORM-only table definitions without SQL DDL strings are outside static AST/DDL extraction scope.
 - **Not run inside local CI**: External secret scanning (`gitleaks`), Python dependency auditing (`pip-audit`), and live remote TLS / Cloudflare Tunnel cutovers are documented in [`DEPLOYMENT.md`](DEPLOYMENT.md) rather than exercised inside the local pytest/Vite CI suite.
 
 ---
@@ -388,6 +402,7 @@ Additional tracked evaluation and training scripts:
 .
 ├── .github/workflows/ci.yml      # Python 3.12 pytest/bench + Node 22 tsc/vite build
 ├── data/                         # Tracked OOD, real-repo & adversarial JSONL suites
+├── docs/assets/                  # Dark-mode workbench hero screenshots
 ├── frontend/                     # React 18 + TypeScript + Vite workbench & static demo
 ├── results/                      # Tracked JSON/Markdown benchmark & audit artifacts
 ├── scripts/                      # OOD, blindspot, local GPU & Colab training scripts
@@ -399,7 +414,7 @@ Additional tracked evaluation and training scripts:
 │   ├── verifier/                 # StrictClaimVerifier & 8 deterministic rules
 │   ├── cli.py                    # verispec CLI (generate-data, bench, verify)
 │   └── schemas.py                # Pydantic data contracts
-├── tests/                        # 12 pytest modules (104 tests)
+├── tests/                        # 15 pytest modules (159 tests)
 ├── DEPLOYMENT.md                 # Local, static, Docker Compose & cloud runbooks
 ├── Dockerfile                    # Multi-stage container build
 ├── docker-compose.yml            # Loopback-hardened API + optional Ollama profile
@@ -412,7 +427,7 @@ Additional tracked evaluation and training scripts:
 ### Verification Commands
 
 ```bash
-# Backend tests (104 passed, zero warnings)
+# Backend tests (159 passed, zero warnings)
 pytest -q -W error
 
 # Frontend type-check, production build & static demo build

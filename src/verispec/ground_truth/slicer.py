@@ -11,7 +11,7 @@ import networkx as nx
 
 from verispec.ground_truth.ast_extractor import extract_python_facts
 from verispec.ground_truth.openapi_extractor import extract_openapi_facts
-from verispec.ground_truth.sql_extractor import extract_sql_facts
+from verispec.ground_truth.sql_extractor import extract_inline_sql_facts, extract_sql_facts
 from verispec.ground_truth.test_log_extractor import extract_git_diff_facts, extract_pytest_facts
 from verispec.schemas import ArtifactBundle, Claim, ClaimType, GroundTruthFact, SlicedContext
 
@@ -96,7 +96,13 @@ class GroundTruthGraph:
         all_facts: list[GroundTruthFact] = []
         all_facts.extend(extract_python_facts(self.bundle.python_files))
         all_facts.extend(extract_openapi_facts(self.bundle.openapi_yaml))
-        all_facts.extend(extract_sql_facts(self.bundle.sql_ddl))
+        sql_facts = extract_sql_facts(self.bundle.sql_ddl)
+        all_facts.extend(sql_facts)
+        seen_sql_keys = {(f.kind, f.key.lower()) for f in sql_facts}
+        for fact in extract_inline_sql_facts(self.bundle.python_files):
+            if (fact.kind, fact.key.lower()) not in seen_sql_keys:
+                all_facts.append(fact)
+                seen_sql_keys.add((fact.kind, fact.key.lower()))
         all_facts.extend(extract_pytest_facts(self.bundle.pytest_log))
         all_facts.extend(extract_git_diff_facts(self.bundle.git_diff))
         self.facts = {f.fact_id: f for f in all_facts}

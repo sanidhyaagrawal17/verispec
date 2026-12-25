@@ -62,9 +62,10 @@ from verispec.cegis.llm_client import (
 from verispec.cegis.repair_loop import (
     CEGISRepairLoop,
     _SYSTEM_PROMPT,
+    _apply_repair_response,
     _build_repair_prompt,
     _format_fail_closed_summary,
-    _parse_repaired_claim,
+    _format_removed_claims_summary,
     _render_claims_text,
 )
 from verispec.ground_truth.slicer import ContextConeSlicer, GroundTruthGraph
@@ -75,6 +76,7 @@ from verispec.schemas import (
     Claim,
     ClaimType,
     GroundTruthFact,
+    RemovedClaim,
     SlicedContext,
     VerificationResult,
 )
@@ -1134,6 +1136,7 @@ def _iter_cegis_events(
     prev_passing_ids = {c.claim_id for c in current_claims} - prev_failing_ids
     total_regressions = 0
     any_tainted = False
+    all_removed: list[RemovedClaim] = []
 
     if not current_ver.passed:
         for round_idx in range(1, req.max_rounds + 1):
@@ -1170,36 +1173,22 @@ def _iter_cegis_events(
                 )
                 return
 
-            raw_repairs = response.get("repaired_claims", [])
-            claim_by_id = {c.claim_id: c for c in current_claims}
-            allowed_urls: set[str] = set()
-            for claim in current_claims:
-                allowed_urls.update(extract_urls(claim.text))
-                allowed_urls.update(extract_urls(claim.target))
-            updates: dict[str, Claim] = {}
-            if isinstance(raw_repairs, list):
-                for item in raw_repairs:
-                    if not isinstance(item, dict):
-                        continue
-                    cid = str(item.get("claim_id", "")).strip()
-                    if not cid or cid not in failing_ids:
-                        # Hard-reject attempts to mutate passing claims or invent new claim IDs
-                        continue
-                    fallback = claim_by_id.get(cid)
-                    if fallback is None:
-                        continue
-                    parsed = _parse_repaired_claim(item, fallback=fallback)
-                    if parsed is None:
-                        continue
-                    # Lock claim_type to original claim's type and sanitize all repaired fields
-                    locked, field_tainted = sanitize_repaired_claim_fields(
-                        parsed, fallback, allowed_urls
-                    )
-                    if field_tainted:
-                        any_tainted = True
-                    updates[locked.claim_id] = locked
+            updates, round_removed, round_tainted = _apply_repair_response(
+                response,
+                current_claims,
+                current_ver.counterexamples,
+                round_idx,
+            )
+            if round_tainted:
+                any_tainted = True
+            round_removed_ids = {rc.claim_id for rc in round_removed}
+            all_removed.extend(round_removed)
 
-            next_claims = [updates.get(c.claim_id, c) for c in current_claims]
+            next_claims = [
+                updates.get(c.claim_id, c)
+                for c in current_claims
+                if c.claim_id not in round_removed_ids
+            ]
             next_ver = verifier.verify(next_claims)
 
             now_failing_ids = {ce.claim_id for ce in next_ver.counterexamples}
@@ -1215,6 +1204,7 @@ def _iter_cegis_events(
                 claims=list(current_claims),
                 verification=current_ver,
                 repaired_text=_render_claims_text(current_claims),
+                removed_claim_ids=sorted(round_removed_ids),
             )
             history.append(cegis_round)
 
@@ -1224,6 +1214,7 @@ def _iter_cegis_events(
                     "round_idx": round_idx,
                     "collateral_regressions": round_regressions,
                     "repaired_claim_ids": sorted(updates.keys()),
+                    "removed_claim_ids": sorted(round_removed_ids),
                     "round": cegis_round.model_dump(mode="json"),
                 },
             )
@@ -1253,6 +1244,10 @@ def _iter_cegis_events(
 
     converged = current_ver.passed
     final_text = _render_claims_text(current_claims)
+    if all_removed:
+        final_text += _format_removed_claims_summary(
+            all_removed, all_removed=not current_claims
+        )
     if not converged:
         final_text += _format_fail_closed_summary(current_ver.counterexamples)
 
@@ -1266,6 +1261,7 @@ def _iter_cegis_events(
         final_text=final_text,
         history=history,
         was_tainted=any_tainted,
+        removed_claims=all_removed,
     )
 
     if any_tainted:
