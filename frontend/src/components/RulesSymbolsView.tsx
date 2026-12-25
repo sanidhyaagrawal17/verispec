@@ -231,7 +231,7 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
               >
                 Rules &amp; Ground-Truth Symbols
               </h1>
-              <span className="inline-flex items-center rounded border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--vs-muted)]">
+              <span className="inline-flex max-w-full items-center break-all rounded border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--vs-muted)]">
                 {bundle.repo_id}
               </span>
             </div>
@@ -243,9 +243,9 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
           <button
             type="button"
             onClick={() => void loadData()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-3 text-[12px] font-medium text-[var(--vs-muted)] transition-colors hover:border-[var(--vs-border-strong)] hover:text-[var(--vs-ink)]"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-3 text-[12px] font-medium text-[var(--vs-muted)] transition-colors hover:border-[var(--vs-border-strong)] hover:text-[var(--vs-ink)]"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
             Re-extract
           </button>
         </div>
@@ -331,9 +331,9 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
         </div>
 
         {activeTab === 'symbols' && (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative w-56 sm:w-64">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--vs-subtle)]" />
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2.5 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--vs-subtle)]" aria-hidden="true" />
               <input
                 type="search"
                 value={query}
@@ -347,7 +347,7 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
             <div
               role="group"
               aria-label="Filter by symbol kind"
-              className="inline-flex flex-wrap items-center gap-0.5 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] p-0.5 text-[11.5px]"
+              className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] p-0.5 text-[11.5px]"
             >
               {KIND_FILTERS.map((filter) => (
                 <button
@@ -391,19 +391,29 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
               aria-label="Extracted symbols table"
               className="table-wrapper thin-scroll"
             >
-              <table className="vs-table md:table-fixed">
+              <table className="vs-table table-fixed">
+                <colgroup>
+                  <col className="w-[132px]" />
+                  <col className="w-[176px]" />
+                  <col />
+                  <col className="w-[200px]" />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th className="md:w-[144px]">Kind</th>
-                    <th className="md:w-[200px]">Symbol / Key</th>
+                    <th className="w-[132px]">Kind</th>
+                    <th className="w-[176px]">Symbol / Key</th>
                     <th>Summary</th>
-                    <th className="text-right md:w-[225px]">Location</th>
+                    <th className="w-[200px] text-right">Location</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredFacts.map((fact) => {
                     const meta = getKindMeta(fact.kind);
                     const KindIcon = meta.Icon;
+                    const safeLine =
+                      Number.isSafeInteger(fact.line_start) && fact.line_start > 0
+                        ? fact.line_start
+                        : 1;
                     return (
                       <tr key={fact.fact_id}>
                         <th className="whitespace-nowrap align-top">
@@ -414,21 +424,30 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
                             {meta.label}
                           </span>
                         </th>
-                        <td className="min-w-0 overflow-hidden [overflow-wrap:anywhere] align-top font-mono text-[11.5px] font-semibold text-[var(--vs-ink)]">
+                        <td
+                          data-label="Symbol"
+                          className="min-w-0 overflow-hidden [overflow-wrap:anywhere] align-top font-mono text-[11.5px] font-semibold text-[var(--vs-ink)]"
+                        >
                           {fact.key ?? fact.symbol ?? fact.fact_id}
                         </td>
-                        <td className="min-w-0 overflow-hidden whitespace-normal [overflow-wrap:anywhere] pr-4 align-top font-mono text-[11.5px] leading-[1.5] text-[var(--vs-muted)]">
+                        <td
+                          data-label="Summary"
+                          className="min-w-0 overflow-hidden whitespace-normal [overflow-wrap:anywhere] pr-4 align-top font-mono text-[11.5px] leading-[1.5] text-[var(--vs-muted)]"
+                        >
                           {fact.summary ?? '—'}
                         </td>
-                        <td className="md:w-[225px] whitespace-nowrap text-right align-top">
+                        <td
+                          data-label="Location"
+                          className="overflow-hidden whitespace-nowrap text-right align-top"
+                        >
                           {fact.file_path ? (
                             <button
                               type="button"
-                              onClick={() => onJumpToCode(fact.file_path, Math.max(1, fact.line_start))}
-                              className="inline-flex max-w-full items-center gap-1 rounded border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--vs-ink)] transition-colors hover:border-[var(--vs-border-strong)] hover:bg-[var(--vs-hover)]"
+                              onClick={() => onJumpToCode(fact.file_path, safeLine)}
+                              className="inline-flex max-w-full min-w-0 items-center gap-1 rounded border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--vs-ink)] transition-colors hover:border-[var(--vs-border-strong)] hover:bg-[var(--vs-hover)]"
                               title={`Jump to ${fact.file_path}:${fact.line_start} in Review`}
                             >
-                              <span className="truncate">
+                              <span className="min-w-0 truncate">
                                 {fact.file_path}:{fact.line_start}
                               </span>
                               <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />

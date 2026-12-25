@@ -13,9 +13,12 @@ from pydantic import BaseModel, Field
 
 from verispec.api.prompt_guard import (
     DEFAULT_MITIGATION,
+    MAX_PREVIEW_LEN,
     PromptInjectionAlert,
     extract_urls,
+    safe_preview,
     scan_bundle_and_claims_for_injection,
+    strip_control_chars,
     validate_llm_risk_text,
     wrap_untrusted_data,
 )
@@ -155,7 +158,9 @@ def resolve_risk_model(model_override: str | None = None) -> str:
         os.getenv("VERISPEC_LLM_MODEL"),
     ):
         if candidate and candidate.strip():
-            return candidate.strip()
+            cleaned = strip_control_chars(candidate.strip())
+            if cleaned:
+                return cleaned
     return _DEFAULT_LLM_MODEL
 
 
@@ -171,6 +176,16 @@ def _is_truthy(value: str | None, default: bool = False) -> bool:
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _clean_display(text: str) -> str:
+    return strip_control_chars(text)
+
+
+def _clean_opt(text: str | None) -> str | None:
+    if not text:
+        return None
+    return strip_control_chars(text) or None
 
 
 def _map_rule_severity(rule_id: str) -> SeverityLiteral:
@@ -429,6 +444,8 @@ def _build_visual_graph(
 
     fact_ids_for_target: dict[str, list[str]] = {}
     for fact in ordered_facts:
+        safe_fact_id = strip_control_chars(fact.fact_id)
+        safe_file_path = strip_control_chars(fact.file_path)
         label, detail = _format_fact_label_and_detail(fact)
         fkey_lower = fact.key.strip().lower()
         is_violated = (fact.file_path, fact.line_start) in violated_files_and_lines or (
@@ -445,21 +462,22 @@ def _build_visual_graph(
         )
         fact_nodes.append(
             {
-                "id": fact.fact_id,
-                "label": label,
+                "id": safe_fact_id,
+                "label": strip_control_chars(label),
                 "kind": fact.kind,
-                "file": fact.file_path,
+                "file": safe_file_path,
                 "line": fact.line_start,
                 "status": status,
-                "detail": detail,
+                "detail": strip_control_chars(detail),
             }
         )
-        if fact.file_path:
-            _add_edge(fact.fact_id, f"file:{fact.file_path}", "defined_in")
-        fact_ids_for_target.setdefault(fkey_lower, []).append(fact.fact_id)
+        if safe_file_path:
+            _add_edge(safe_fact_id, f"file:{safe_file_path}", "defined_in")
+        fact_ids_for_target.setdefault(fkey_lower, []).append(safe_fact_id)
 
     for claim in claims:
-        claim_node = f"claim:{claim.claim_id}"
+        safe_claim_id = strip_control_chars(claim.claim_id)
+        claim_node = f"claim:{safe_claim_id}"
         target_lower = claim.target.strip().lower()
         matched_fids = list(fact_ids_for_target.get(target_lower, []))
         if not matched_fids:
@@ -470,7 +488,7 @@ def _build_visual_graph(
                 if target_lower and (
                     target_lower in fact.key.lower() or fact.key.lower() in target_lower
                 ):
-                    matched_fids.append(fid)
+                    matched_fids.append(strip_control_chars(fid))
         relation = "violated_by" if claim.claim_id in violated_claim_ids else "checked_against"
         for fid in matched_fids[:4]:
             _add_edge(claim_node, fid, relation)
@@ -542,23 +560,23 @@ def _build_deterministic_baseline(
         fpath, lno = _parse_location(ce)
         fault_summaries.append(
             FaultSummaryItem(
-                claim_id=ce.claim_id,
-                rule_id=ce.violation_type,
+                claim_id=_clean_display(ce.claim_id),
+                rule_id=_clean_display(ce.violation_type),
                 severity=sev,
-                title=_human_rule_title(ce.violation_type, target),
-                impact=_deterministic_impact(ce, target),
-                file=fpath,
+                title=_clean_display(_human_rule_title(ce.violation_type, target)),
+                impact=_clean_display(_deterministic_impact(ce, target)),
+                file=_clean_opt(fpath),
                 line=lno,
-                suggested_fix=ce.repair_hint or None,
-                claimed_value=ce.claimed_value or None,
-                actual_value=ce.ground_truth_value or None,
-                root_cause=_deterministic_root_cause(ce, target),
-                evidence=ce.nearest_valid_evidence or None,
+                suggested_fix=_clean_opt(ce.repair_hint),
+                claimed_value=_clean_opt(ce.claimed_value),
+                actual_value=_clean_opt(ce.ground_truth_value),
+                root_cause=_clean_opt(_deterministic_root_cause(ce, target)),
+                evidence=_clean_opt(ce.nearest_valid_evidence),
             )
         )
 
         cat = _category_for_rule(ce.violation_type)
-        scope = f"{cat}: {target}"
+        scope = _clean_display(f"{cat}: {target}")
         if scope not in blast_radius_seen:
             blast_radius_seen.add(scope)
             blast_radius.append(scope)
@@ -569,17 +587,17 @@ def _build_deterministic_baseline(
     plural = "violation" if count == 1 else "violations"
     top_title = fault_summaries[0].title
 
-    headline = (
+    headline = _clean_display(
         f"{risk_level} risk: {count} {plural} detected ({top_title})"
         if count > 1
         else f"{risk_level} risk: {top_title}"
     )
-    overview = (
+    overview = _clean_display(
         f"VeriSpec detected {count} verified specification {plural} across "
         f"{len(blast_radius)} affected area(s) with highest severity {risk_level}. "
         f"Primary issue: {fault_summaries[0].impact}"
     )
-    recommended_action = (
+    recommended_action = _clean_display(
         "Block merge and resolve all CRITICAL/HIGH violations or run CEGIS Repair before merging."
         if verdict == "BLOCK_MERGE"
         else "Request PR author review to update inaccurate claims or align implementation before merging."
@@ -753,8 +771,8 @@ def _merge_grounded_llm_overlay(
                 PromptInjectionAlert(
                     rule_id="OUTPUT_POLICY_VIOLATION",
                     severity="HIGH",
-                    source_location=source_location,
-                    matched_preview=(reason or cleaned)[:120],
+                    source_location=safe_preview(source_location, max_len=160),
+                    matched_preview=safe_preview(reason or cleaned, max_len=MAX_PREVIEW_LEN),
                     mitigation=DEFAULT_MITIGATION,
                 )
             )
@@ -789,7 +807,7 @@ def _merge_grounded_llm_overlay(
         for item in raw_faults:
             if not isinstance(item, dict):
                 continue
-            cid = str(item.get("claim_id", "")).strip()
+            cid = strip_control_chars(str(item.get("claim_id", "")).strip())
             if cid and cid in valid_claim_ids:
                 llm_fault_map[cid] = item
 
@@ -868,7 +886,11 @@ def generate_risk_overview(
         if req.use_mock is not None
         else _is_truthy(os.getenv("VERISPEC_MOCK_LLM"), default=True)
     )
-    resolved_model = "deterministic-mock" if use_mock else resolve_risk_model(req.model)
+    resolved_model = (
+        "deterministic-mock"
+        if use_mock
+        else (strip_control_chars(resolve_risk_model(req.model)) or _DEFAULT_LLM_MODEL)
+    )
 
     injection_alerts = scan_bundle_and_claims_for_injection(req.bundle, req.claims)
 

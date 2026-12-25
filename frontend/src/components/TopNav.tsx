@@ -1,14 +1,16 @@
-import { useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
+  Activity,
   CircleHelp,
   ExternalLink,
   LogOut,
+  Menu,
   Moon,
   Plus,
   Search,
   Settings,
-  ShieldCheck,
   Shield,
+  ShieldCheck,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -73,8 +75,20 @@ export function TopNav({
   onOpenAuth,
   onSignOut,
 }: TopNavProps) {
-  const popoverId = useId();
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const navMenuId = useId();
+  const userPopoverId = useId();
+
+  const headerRef = useRef<HTMLElement | null>(null);
+  const headerInnerRef = useRef<HTMLDivElement | null>(null);
+  const navMenuRef = useRef<HTMLUListElement | null>(null);
+  const userPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const [isWide, setIsWide] = useState(true);
+  const [fallbackNavOpen, setFallbackNavOpen] = useState(false);
+
+  const isWideRef = useRef(true);
+  const lastCollapsedWidthRef = useRef<number | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   let statusText = 'Connecting…';
   let statusDot = 'bg-zinc-400 vs-pulse';
@@ -102,8 +116,8 @@ export function TopNav({
     }
   }
 
-  const hidePopover = () => {
-    const el = popoverRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null;
+  const hideUserPopover = () => {
+    const el = userPopoverRef.current as (HTMLDivElement & { hidePopover?: () => void }) | null;
     try {
       el?.hidePopover?.();
     } catch {
@@ -111,220 +125,422 @@ export function TopNav({
     }
   };
 
+  const hideNavMenu = useCallback(() => {
+    setFallbackNavOpen(false);
+    const el = navMenuRef.current as (HTMLUListElement & { hidePopover?: () => void }) | null;
+    try {
+      el?.hidePopover?.();
+    } catch {
+      // Ignore if popover API unsupported or not open
+    }
+  }, []);
+
+  const measureHeader = useCallback((force = false) => {
+    const headerEl = headerRef.current;
+    const innerEl = headerInnerRef.current;
+    const menuEl = navMenuRef.current as (HTMLUListElement & { showPopover?: () => void }) | null;
+    if (!headerEl || !innerEl || !menuEl) return;
+
+    const currentWidth = headerEl.clientWidth;
+    if (
+      !force &&
+      !isWideRef.current &&
+      lastCollapsedWidthRef.current !== null &&
+      currentWidth <= lastCollapsedWidthRef.current
+    ) {
+      return;
+    }
+
+    let wasOpen = false;
+    try {
+      wasOpen = menuEl.matches(':popover-open');
+    } catch {
+      wasOpen = false;
+    }
+
+    headerEl.classList.add('is-measuring', 'is-wide');
+    menuEl.removeAttribute('popover');
+
+    const fits = innerEl.scrollWidth <= innerEl.clientWidth + 1;
+
+    if (fits) {
+      headerEl.classList.add('is-wide');
+      menuEl.removeAttribute('popover');
+      lastCollapsedWidthRef.current = null;
+      setFallbackNavOpen(false);
+    } else {
+      headerEl.classList.remove('is-wide');
+      menuEl.setAttribute('popover', 'auto');
+      lastCollapsedWidthRef.current = currentWidth;
+      if (wasOpen) {
+        try {
+          menuEl.showPopover?.();
+        } catch {
+          // Ignore if popover cannot be reopened
+        }
+      }
+    }
+
+    if (isWideRef.current !== fits) {
+      isWideRef.current = fits;
+      setIsWide(fits);
+    }
+
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(() => {
+      headerEl.classList.remove('is-measuring');
+      rafRef.current = null;
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    measureHeader(true);
+  }, [measureHeader, prCount, authUser, runtime?.loaded_models?.length, runtime?.llm_ready, useMockLlm]);
+
+  useEffect(() => {
+    const headerEl = headerRef.current;
+    const menuEl = navMenuRef.current;
+    if (!headerEl || !menuEl || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver((entries) => {
+      const fromMenu = entries.some((entry) => entry.target === menuEl);
+      measureHeader(fromMenu);
+    });
+
+    observer.observe(headerEl);
+    observer.observe(menuEl);
+
+    return () => {
+      observer.disconnect();
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [measureHeader]);
+
+  const handleMenuBtnClick = () => {
+    const el = navMenuRef.current;
+    if (el && !('showPopover' in el)) {
+      setFallbackNavOpen((prev) => !prev);
+    }
+  };
+
   return (
-    <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-[var(--vs-border)] bg-[var(--vs-surface)] px-4">
-      {/* Left: Brand + flat hairline-underlined nav */}
-      <div className="flex h-full min-w-0 items-center gap-6">
-        <button
-          type="button"
-          onClick={() => onNavigate('/review')}
-          className="flex shrink-0 items-center gap-2 text-[var(--vs-ink)] transition-opacity hover:opacity-80"
-          aria-label="VeriSpec home"
-        >
-          <ShieldCheck className="h-[18px] w-[18px] text-[var(--vs-ink)]" strokeWidth={2.1} />
-          <span className="text-[14px] font-semibold tracking-tight">VeriSpec</span>
-        </button>
-
-        <nav aria-label="Primary navigation" className="flex h-full items-stretch">
-          <div role="tablist" aria-label="Views" className="vs-tablist h-full gap-5">
-            {NAV_ITEMS.map((item) => {
-              const selected = activeRoute === item.route;
-              return (
-                <button
-                  key={item.route}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => onNavigate(item.route)}
-                  className="vs-tab h-full px-0.5 text-[13px]"
-                >
-                  <span>{item.label}</span>
-                  {item.route === '/prs' && (
-                    <span className="font-mono text-[11px] tabular-nums text-[var(--vs-subtle)]">
-                      {prCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      </div>
-
-      {/* Right: Search, Guide, Single primary CTA, Auth / Account, GPU status, Theme */}
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          className="hidden h-[30px] items-center gap-2 rounded-md border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2.5 text-[12px] text-[var(--vs-muted)] transition-colors hover:border-[var(--vs-border-strong)] hover:text-[var(--vs-ink)] md:inline-flex"
-          title="Open command palette (Ctrl/Cmd+K)"
-        >
-          <Search className="h-3.5 w-3.5" />
-          <kbd className="font-mono text-[10.5px] text-[var(--vs-subtle)]">⌘K</kbd>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenGuide}
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)]"
-          title="Open quick guide"
-        >
-          <CircleHelp className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">Guide</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenNewPr}
-          className="inline-flex h-[30px] items-center gap-1.5 rounded-md bg-[var(--vs-accent)] px-2.5 text-[12px] font-medium text-[var(--vs-accent-ink)] transition-opacity hover:opacity-90"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>Check PR</span>
-        </button>
-
-        <div className="mx-0.5 hidden h-4 w-px bg-[var(--vs-border)] sm:block" />
-
-        {!IS_STATIC_DEMO && (
+    <header
+      ref={headerRef}
+      className={`vs-site-header${isWide ? ' is-wide' : ''}`}
+    >
+      <div ref={headerInnerRef} className="vs-header-inner">
+        {/* Left: Brand + single adaptive <nav> */}
+        <div className="flex h-full shrink-0 items-center gap-4 whitespace-nowrap sm:gap-5">
           <button
             type="button"
-            onClick={onOpenRuntime}
-            className="hidden h-[30px] items-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)] lg:inline-flex"
-            title="Inspect local runtime & GPU status"
+            onClick={() => onNavigate('/review')}
+            className="flex min-h-[30px] shrink-0 items-center gap-2 whitespace-nowrap text-[var(--vs-ink)] transition-opacity hover:opacity-80"
+            aria-label="VeriSpec home"
           >
-            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`} />
-            <span className="font-mono">{statusText}</span>
+            <ShieldCheck
+              className="h-[18px] w-[18px] shrink-0 text-[var(--vs-ink)]"
+              strokeWidth={2.1}
+              aria-hidden="true"
+            />
+            <span className="text-[14px] font-semibold tracking-tight">VeriSpec</span>
           </button>
-        )}
 
-        {!IS_STATIC_DEMO &&
-          authUser?.role === 'admin' &&
-          onUnloadGpu &&
-          runtime?.loaded_models &&
-          runtime.loaded_models.length > 0 && (
+          <nav aria-label="Primary navigation" className="flex h-full shrink-0 items-center">
             <button
               type="button"
-              onClick={() => void onUnloadGpu()}
-              className="hidden h-[30px] items-center gap-1 rounded-md border border-[var(--vs-border)] px-2 font-mono text-[10.5px] text-[var(--vs-muted)] transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 lg:inline-flex"
-              title={`Unload ${runtime.loaded_models.length} loaded model(s) from GPU VRAM`}
-              aria-label="Unload GPU VRAM"
+              className="vs-nav-menu-btn"
+              {...({ popovertarget: navMenuId } as Record<string, unknown>)}
+              aria-controls={navMenuId}
+              aria-label="Open navigation menu"
+              onClick={handleMenuBtnClick}
             >
-              <Trash2 className="h-3 w-3" />
-              <span>Unload VRAM</span>
+              <Menu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Menu</span>
             </button>
-          )}
 
-        {/* Auth state / Static Showcase pill */}
-        {IS_STATIC_DEMO ? (
-          <div className="flex items-center gap-1.5">
-            <span className="inline-flex h-[26px] items-center rounded-full border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2.5 font-mono text-[10.5px] font-medium text-[var(--vs-ink)]">
-              Static Showcase
-            </span>
-            <a
-              href="https://github.com/sanidhyaagrawal17/verispec"
-              target="_blank"
-              rel="noreferrer"
-              className="hidden h-[30px] items-center gap-1 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2.5 text-[12px] font-medium text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)] sm:inline-flex"
+            <ul
+              id={navMenuId}
+              ref={navMenuRef}
+              className={`vs-nav-menu${fallbackNavOpen ? ' is-fallback-open' : ''}`}
             >
-              <span>Self-host</span>
-              <ExternalLink className="h-3 w-3 text-[var(--vs-subtle)]" />
-            </a>
-          </div>
-        ) : !authUser ? (
-          <div className="flex items-center gap-1.5">
-            <span className="hidden rounded-full border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[var(--vs-subtle)] xl:inline-flex">
-              Demo Sandbox
-            </span>
-            <button
-              type="button"
-              onClick={() => onOpenAuth('signin')}
-              className="inline-flex h-[30px] items-center rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2.5 text-[12px] font-medium text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
-            >
-              Sign in
-            </button>
-          </div>
-        ) : (
-          <>
-            <button
-              type="button"
-              {...({ popovertarget: popoverId } as Record<string, unknown>)}
-              className="vs-user-trigger inline-flex h-[30px] w-[30px] items-center justify-center rounded-full border border-[var(--vs-border-strong)] bg-[var(--vs-canvas)] font-mono text-[11px] font-semibold text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
-              aria-label="Open account menu"
-              title={`${authUser.display_name || authUser.email} (${authUser.role})`}
-            >
-              {userInitials(authUser)}
-            </button>
-            <div
-              ref={popoverRef}
-              id={popoverId}
-              {...({ popover: 'auto' } as Record<string, unknown>)}
-              className="vs-user-popover"
-            >
-              <div className="border-b border-[var(--vs-border)] px-2.5 py-2">
-                <div className="truncate text-[12.5px] font-semibold text-[var(--vs-ink)]">
-                  {authUser.display_name || authUser.email}
-                </div>
-                <div className="truncate font-mono text-[11px] text-[var(--vs-muted)]">
-                  {authUser.email}
-                </div>
-                <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[10px]">
-                  <span className="rounded bg-[var(--vs-hover)] px-1.5 py-0.5 uppercase text-[var(--vs-ink)]">
-                    {authUser.role}
-                  </span>
-                  {authUser.org_name && (
-                    <span className="truncate text-[var(--vs-subtle)]">{authUser.org_name}</span>
-                  )}
-                </div>
-              </div>
-              <div className="mt-1 space-y-0.5">
+              {NAV_ITEMS.map((item) => {
+                const selected = activeRoute === item.route;
+                return (
+                  <li key={item.route} className="shrink-0">
+                    <button
+                      type="button"
+                      aria-current={selected ? 'page' : undefined}
+                      onClick={() => {
+                        hideNavMenu();
+                        onNavigate(item.route);
+                      }}
+                      className="vs-nav-link"
+                    >
+                      <span>{item.label}</span>
+                      {item.route === '/prs' && (
+                        <span className="font-mono text-[11px] tabular-nums text-[var(--vs-subtle)]">
+                          {prCount}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+
+              {/* Secondary utilities shown only when nav is collapsed into popover */}
+              <li className="vs-nav-collapsed-only my-1 border-t border-[var(--vs-border)]" aria-hidden="true" />
+              <li className="vs-nav-collapsed-only">
                 <button
                   type="button"
                   onClick={() => {
-                    hidePopover();
-                    onNavigate('/account');
+                    hideNavMenu();
+                    onOpenGuide();
                   }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
+                  className="vs-nav-link text-[12.5px]"
                 >
-                  <Settings className="h-3.5 w-3.5 text-[var(--vs-subtle)]" />
-                  <span>Account &amp; GitHub</span>
+                  <span className="inline-flex items-center gap-2">
+                    <CircleHelp className="h-3.5 w-3.5 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />
+                    <span>Quick Guide</span>
+                  </span>
                 </button>
-                {authUser.role === 'admin' && (
+              </li>
+              <li className="vs-nav-collapsed-only">
+                <button
+                  type="button"
+                  onClick={() => {
+                    hideNavMenu();
+                    onOpenCommandPalette();
+                  }}
+                  className="vs-nav-link text-[12.5px]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />
+                    <span>Command Palette</span>
+                  </span>
+                  <kbd className="font-mono text-[10px] text-[var(--vs-subtle)]">⌘K</kbd>
+                </button>
+              </li>
+              {IS_STATIC_DEMO ? (
+                <li className="vs-nav-collapsed-only">
+                  <a
+                    href="https://github.com/sanidhyaagrawal17/verispec"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={hideNavMenu}
+                    className="vs-nav-link text-[12.5px]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />
+                      <span>Self-host on GitHub</span>
+                    </span>
+                  </a>
+                </li>
+              ) : (
+                <li className="vs-nav-collapsed-only">
                   <button
                     type="button"
                     onClick={() => {
-                      hidePopover();
-                      onNavigate('/admin');
+                      hideNavMenu();
+                      onOpenRuntime();
+                    }}
+                    className="vs-nav-link text-[12.5px]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Activity className="h-3.5 w-3.5 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />
+                      <span>Runtime &amp; GPU</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--vs-subtle)]">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`} />
+                      {statusText}
+                    </span>
+                  </button>
+                </li>
+              )}
+            </ul>
+          </nav>
+        </div>
+
+        {/* Right: Progressive-priority actions & utilities */}
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            className="hidden h-[30px] min-w-[30px] shrink-0 items-center gap-2 rounded-md border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2.5 text-[12px] text-[var(--vs-muted)] transition-colors hover:border-[var(--vs-border-strong)] hover:text-[var(--vs-ink)] lg:inline-flex"
+            aria-label="Open command palette"
+            title="Open command palette (Ctrl/Cmd+K)"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <kbd className="font-mono text-[10.5px] text-[var(--vs-subtle)]">⌘K</kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="inline-flex h-[30px] min-h-[30px] min-w-[30px] shrink-0 items-center justify-center gap-1.5 rounded-md px-2 text-[12px] text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)]"
+            aria-label="Open quick guide"
+            title="Open quick guide"
+          >
+            <CircleHelp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="hidden xl:inline">Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenNewPr}
+            className="inline-flex h-[30px] min-h-[30px] min-w-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--vs-accent)] px-2.5 text-[12px] font-medium text-[var(--vs-accent-ink)] transition-opacity hover:opacity-90"
+          >
+            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Check PR</span>
+          </button>
+
+          <div className="mx-0.5 hidden h-4 w-px shrink-0 bg-[var(--vs-border)] lg:block" aria-hidden="true" />
+
+          {!IS_STATIC_DEMO && (
+            <button
+              type="button"
+              onClick={onOpenRuntime}
+              className="hidden h-[30px] min-w-[30px] shrink-0 items-center gap-1.5 rounded-md px-2 text-[11.5px] font-medium text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)] lg:inline-flex"
+              aria-label={`Runtime status: ${statusText}`}
+              title="Inspect local runtime & GPU status"
+            >
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`} />
+              <span className="font-mono">{statusText}</span>
+            </button>
+          )}
+
+          {!IS_STATIC_DEMO &&
+            authUser?.role === 'admin' &&
+            onUnloadGpu &&
+            runtime?.loaded_models &&
+            runtime.loaded_models.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void onUnloadGpu()}
+                className="hidden h-[30px] min-w-[30px] shrink-0 items-center gap-1 rounded-md border border-[var(--vs-border)] px-2 font-mono text-[10.5px] text-[var(--vs-muted)] transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300 xl:inline-flex"
+                title={`Unload ${runtime.loaded_models.length} loaded model(s) from GPU VRAM`}
+                aria-label="Unload GPU VRAM"
+              >
+                <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Unload VRAM</span>
+              </button>
+            )}
+
+          {IS_STATIC_DEMO ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="hidden h-[26px] shrink-0 items-center rounded-full border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2.5 font-mono text-[10.5px] font-medium text-[var(--vs-ink)] lg:inline-flex">
+                Static Showcase
+              </span>
+              <a
+                href="https://github.com/sanidhyaagrawal17/verispec"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden h-[30px] shrink-0 items-center gap-1 rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2.5 text-[12px] font-medium text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)] xl:inline-flex"
+              >
+                <span>Self-host</span>
+                <ExternalLink className="h-3 w-3 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />
+              </a>
+            </div>
+          ) : !authUser ? (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="hidden shrink-0 rounded-full border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[var(--vs-subtle)] xl:inline-flex">
+                Demo Sandbox
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenAuth('signin')}
+                className="inline-flex h-[30px] min-h-[30px] shrink-0 items-center whitespace-nowrap rounded-md border border-[var(--vs-border)] bg-[var(--vs-surface)] px-2.5 text-[12px] font-medium text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
+              >
+                Sign in
+              </button>
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                {...({ popovertarget: userPopoverId } as Record<string, unknown>)}
+                className="vs-user-trigger inline-flex h-[30px] min-h-[30px] w-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--vs-border-strong)] bg-[var(--vs-canvas)] font-mono text-[11px] font-semibold text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
+                aria-label="Open account menu"
+                title={`${authUser.display_name || authUser.email} (${authUser.role})`}
+              >
+                {userInitials(authUser)}
+              </button>
+              <div
+                ref={userPopoverRef}
+                id={userPopoverId}
+                {...({ popover: 'auto' } as Record<string, unknown>)}
+                className="vs-user-popover"
+              >
+                <div className="border-b border-[var(--vs-border)] px-2.5 py-2">
+                  <div className="truncate text-[12.5px] font-semibold text-[var(--vs-ink)]">
+                    {authUser.display_name || authUser.email}
+                  </div>
+                  <div className="truncate font-mono text-[11px] text-[var(--vs-muted)]">
+                    {authUser.email}
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[10px]">
+                    <span className="rounded bg-[var(--vs-hover)] px-1.5 py-0.5 uppercase text-[var(--vs-ink)]">
+                      {authUser.role}
+                    </span>
+                    {authUser.org_name && (
+                      <span className="truncate text-[var(--vs-subtle)]">{authUser.org_name}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-1 space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hideUserPopover();
+                      onNavigate('/account');
                     }}
                     className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
                   >
-                    <Shield className="h-3.5 w-3.5 text-emerald-500" />
-                    <span>Admin Console</span>
+                    <Settings className="h-3.5 w-3.5 shrink-0 text-[var(--vs-subtle)]" aria-hidden="true" />
+                    <span>Account &amp; GitHub</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    hidePopover();
-                    onSignOut();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-rose-700 transition-colors hover:bg-rose-500/10 dark:text-rose-300"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign out</span>
-                </button>
+                  {authUser.role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hideUserPopover();
+                        onNavigate('/admin');
+                      }}
+                      className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-[var(--vs-ink)] transition-colors hover:bg-[var(--vs-hover)]"
+                    >
+                      <Shield className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                      <span>Admin Console</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hideUserPopover();
+                      onSignOut();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12.5px] text-rose-700 transition-colors hover:bg-rose-500/10 dark:text-rose-300"
+                  >
+                    <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Sign out</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </>
-        )}
+            </>
+          )}
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-md text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)]"
-          aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-          title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-        >
-          {theme === 'light' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-        </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="inline-flex h-[30px] min-h-[30px] w-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-md text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)]"
+            aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            title={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+          >
+            {theme === 'light' ? (
+              <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
     </header>
   );

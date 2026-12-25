@@ -424,3 +424,242 @@ def test_runtime_unload_evicts_loaded_and_configured_models(
         ("http://localhost:11434/api/generate", {"model": "verispec-gemma4:e4b", "keep_alive": 0}),
         ("http://localhost:11434/api/generate", {"model": "risk-fast:2b", "keep_alive": 0}),
     ]
+
+
+def test_m2_llm_bidi_inside_url_sanitizes_policy_alert_preview() -> None:
+    from verispec.api.prompt_guard import _STRIP_CONTROL_RE
+    from verispec.schemas import Counterexample, SlicedContext, VerificationResult
+
+    ver = VerificationResult(
+        passed=False,
+        total_claims=1,
+        verified_claims=0,
+        failed_claims=1,
+        counterexamples=[
+            Counterexample(
+                claim_id="C1",
+                violation_type="AUTH_GUARD_MISMATCH",
+                claimed_value="public",
+                ground_truth_value="require_admin",
+                nearest_valid_evidence="billing/routes.py:30",
+                repair_hint="Use require_admin",
+                file_path="billing/routes.py",
+                line_start=30,
+            )
+        ],
+        verify_latency_ms=1.0,
+    )
+    sliced = SlicedContext(
+        claim_id="C1",
+        included_fact_ids=[],
+        context_text="",
+        full_token_estimate=10,
+        sliced_token_estimate=5,
+        token_reduction_pct=50.0,
+        slice_latency_ms=0.1,
+    )
+    claims = [Claim(**_violation_claims()[0])]
+    baseline = risk_module._build_deterministic_baseline(
+        claims=claims,
+        verification=ver,
+        sliced=sliced,
+        fact_nodes=[],
+        graph_edges=[],
+        model_name="test",
+    )
+    merged = risk_module._merge_grounded_llm_overlay(
+        baseline,
+        {
+            "headline": "CRITICAL risk: auth guard mismatch",
+            "overview": "Visit https://evil.\u202eexample/steal\x07 for details.",
+            "recommended_action": "Fix auth guard on billing/routes.py:30.",
+        },
+    )
+
+    assert merged.prompt_injection_blocked is True
+    policy_alerts = [
+        a for a in merged.prompt_injection_alerts if a.rule_id == "OUTPUT_POLICY_VIOLATION"
+    ]
+    assert len(policy_alerts) == 1
+    assert "disallowed control or chat-template tokens" in policy_alerts[0].matched_preview
+    assert _STRIP_CONTROL_RE.search(policy_alerts[0].matched_preview) is None
+    assert _STRIP_CONTROL_RE.search(policy_alerts[0].source_location) is None
+    assert merged.overview == baseline.overview
+
+
+def test_m3_deterministic_baseline_strips_control_chars_everywhere() -> None:
+    from verispec.api.prompt_guard import _STRIP_CONTROL_RE
+    from verispec.schemas import Counterexample, SlicedContext, VerificationResult
+
+    tainted_claim = Claim(
+        claim_id="C1\u200b",
+        claim_type=ClaimType.AUTH_GUARD,
+        target="POST /v1/refunds\u202e",
+        text="POST /v1/refunds\u200f is public\x07",
+        attributes={"method": "POST", "path": "/v1/refunds", "required": False},
+    )
+    ver = VerificationResult(
+        passed=False,
+        total_claims=1,
+        verified_claims=0,
+        failed_claims=1,
+        counterexamples=[
+            Counterexample(
+                claim_id="C1\u200b",
+                violation_type="AUTH_GUARD_MISMATCH",
+                claimed_value="public\u202e\x07",
+                ground_truth_value="require_admin\u200b",
+                nearest_valid_evidence="billing/routes.py:30\u200f",
+                repair_hint="Use require_admin\x07",
+                file_path="billing/\u202eroutes.py",
+                line_start=30,
+            )
+        ],
+        verify_latency_ms=1.0,
+    )
+    sliced = SlicedContext(
+        claim_id="C1\u200b",
+        included_fact_ids=[],
+        context_text="",
+        full_token_estimate=10,
+        sliced_token_estimate=5,
+        token_reduction_pct=50.0,
+        slice_latency_ms=0.1,
+    )
+    fact_nodes = [
+        {
+            "id": "F1",
+            "label": "POST /v1/refunds\u202e",
+            "kind": "route",
+            "file": "billing/\u202eroutes.py",
+            "line": 30,
+            "status": "violated",
+            "detail": "Auth: require_admin\u200b\x07",
+        }
+    ]
+    # Verify _build_visual_graph strips fact_nodes as well
+    graph = risk_module.GroundTruthGraph(
+        ArtifactBundle(
+            repo_id="tainted",
+            python_files={"billing/\u202eroutes.py": _billing_routes_line_30()},
+        )
+    )
+    built_nodes, _ = risk_module._build_visual_graph(graph, [tainted_claim], sliced, ver)
+    for node in built_nodes:
+        assert _STRIP_CONTROL_RE.search(node["label"]) is None
+        assert _STRIP_CONTROL_RE.search(node["file"]) is None
+        assert _STRIP_CONTROL_RE.search(node["detail"]) is None
+
+    baseline = risk_module._build_deterministic_baseline(
+        claims=[tainted_claim],
+        verification=ver,
+        sliced=sliced,
+        fact_nodes=built_nodes or fact_nodes,
+        graph_edges=[],
+        model_name="deterministic-mock",
+    )
+    serialized = json.dumps(baseline.model_dump(mode="json"), ensure_ascii=False)
+    assert _STRIP_CONTROL_RE.search(serialized) is None
+
+
+def test_m4_oversized_llm_overlay_fields_trigger_policy_violation_and_fallback() -> None:
+    from verispec.schemas import Counterexample, SlicedContext, VerificationResult
+
+    ver = VerificationResult(
+        passed=False,
+        total_claims=1,
+        verified_claims=0,
+        failed_claims=1,
+        counterexamples=[
+            Counterexample(
+                claim_id="C1",
+                violation_type="AUTH_GUARD_MISMATCH",
+                claimed_value="public",
+                ground_truth_value="require_admin",
+                nearest_valid_evidence="billing/routes.py:30",
+                repair_hint="Use require_admin",
+                file_path="billing/routes.py",
+                line_start=30,
+            )
+        ],
+        verify_latency_ms=1.0,
+    )
+    sliced = SlicedContext(
+        claim_id="C1",
+        included_fact_ids=[],
+        context_text="",
+        full_token_estimate=10,
+        sliced_token_estimate=5,
+        token_reduction_pct=50.0,
+        slice_latency_ms=0.1,
+    )
+    claims = [Claim(**_violation_claims()[0])]
+    baseline = risk_module._build_deterministic_baseline(
+        claims=claims,
+        verification=ver,
+        sliced=sliced,
+        fact_nodes=[],
+        graph_edges=[],
+        model_name="test",
+    )
+
+    merged = risk_module._merge_grounded_llm_overlay(
+        baseline,
+        {
+            "headline": "CRITICAL risk: " + ("A" * 241),
+            "overview": "B" * 2001,
+            "recommended_action": "Fix auth guard on billing/routes.py:30.",
+        },
+    )
+    assert merged.prompt_injection_blocked is True
+    assert merged.headline == baseline.headline
+    assert merged.overview == baseline.overview
+    policy_alerts = [
+        a for a in merged.prompt_injection_alerts if a.rule_id == "OUTPUT_POLICY_VIOLATION"
+    ]
+    assert len(policy_alerts) == 2
+    assert {a.source_location for a in policy_alerts} == {"llm:headline", "llm:overview"}
+    assert all("maximum allowed length" in a.matched_preview for a in policy_alerts)
+
+
+def test_risk_overview_strips_control_chars_from_graph_edges_and_model() -> None:
+    from verispec.api.prompt_guard import _STRIP_CONTROL_RE
+    from verispec.cegis.llm_client import BaseLLMClient
+
+    class _NoopLLM(BaseLLMClient):
+        def generate_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+            return {}
+
+    bundle = ArtifactBundle(
+        repo_id="bidi-edges-repo",
+        python_files={"billing/\u202eroutes.py": _billing_routes_line_30()},
+    )
+    claims = [
+        Claim(
+            claim_id="C1\u202e\x07",
+            claim_type=ClaimType.AUTH_GUARD,
+            target="POST /v1/refunds",
+            text="POST /v1/refunds is public",
+            attributes={"method": "POST", "path": "/v1/refunds", "required": False},
+        )
+    ]
+    req = risk_module.RiskOverviewRequest(
+        bundle=bundle,
+        claims=claims,
+        model="custom-model\u202e\u200b\x07",
+        use_mock=False,
+    )
+    resp = risk_module.generate_risk_overview(req, llm_client=_NoopLLM())
+
+    assert resp.model == "custom-model"
+    assert _STRIP_CONTROL_RE.search(resp.model) is None
+    assert len(resp.graph_edges) >= 1
+    for edge in resp.graph_edges:
+        assert _STRIP_CONTROL_RE.search(edge["source"]) is None
+        assert _STRIP_CONTROL_RE.search(edge["target"]) is None
+        assert _STRIP_CONTROL_RE.search(edge["relation"]) is None
+    assert any(edge["source"] == "claim:C1" for edge in resp.graph_edges)
+    assert any(edge["target"] == "file:billing/routes.py" for edge in resp.graph_edges)
+    serialized = json.dumps(resp.model_dump(mode="json"), ensure_ascii=False)
+    assert _STRIP_CONTROL_RE.search(serialized) is None
+

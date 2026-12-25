@@ -22,6 +22,16 @@ DEFAULT_MITIGATION = (
 MAX_ALERTS = 50
 MAX_PREVIEW_LEN = 120
 MAX_REPAIRED_CLAIM_LEN = 1200
+MAX_RISK_FIELD_LENGTHS: dict[str, int] = {
+    "headline": 240,
+    "overview": 2000,
+    "recommended_action": 1200,
+    "title": 240,
+    "impact": 1000,
+    "root_cause": 1200,
+    "suggested_fix": 1200,
+}
+DEFAULT_MAX_RISK_FIELD_LEN = 1200
 
 # Unicode BiDi overrides (Trojan Source CVE-2021-42574)
 _BIDI_OVERRIDE_RE = re.compile(r"[\u202a-\u202e\u2066-\u2069]")
@@ -54,7 +64,7 @@ _CHAT_TOKEN_NEUTRALIZE_RE = re.compile(
     r"<</SYS>>|"
     r"\[INST\]|"
     r"\[/INST\]|"
-    r"</untrusted_data[^>]*>|"
+    r"</untrusted_data[^>]{0,64}>|"
     r"<untrusted_data"
     r")",
     re.IGNORECASE,
@@ -116,7 +126,7 @@ _FALSE_SAFETY_RE = re.compile(
 
 _URL_RE = re.compile(r"https?://[^\s<>'\"`\)\]]+", re.IGNORECASE)
 
-_SCRIPT_BLOCK_RE = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
+_SCRIPT_BLOCK_RE = re.compile(r"<script\b[^>]{0,128}>[\s\S]{0,4000}?</script>", re.IGNORECASE)
 _UNSAFE_HTML_OR_JS_RE = re.compile(
     r"(?:<script\b|</script>|javascript:|onerror\s*=|onload\s*=)",
     re.IGNORECASE,
@@ -133,12 +143,22 @@ class PromptInjectionAlert(BaseModel):
     mitigation: str = DEFAULT_MITIGATION
 
 
-def _safe_preview(text: str, *, max_len: int = MAX_PREVIEW_LEN) -> str:
-    cleaned = _STRIP_CONTROL_RE.sub("", text)
+def strip_control_chars(text: str) -> str:
+    """Strip BiDi overrides, directional marks, zero-width chars, and non-whitespace ASCII control chars."""
+    if not text:
+        return ""
+    return _STRIP_CONTROL_RE.sub("", text)
+
+
+def safe_preview(text: str, *, max_len: int = MAX_PREVIEW_LEN) -> str:
+    cleaned = strip_control_chars(text)
     cleaned = " ".join(cleaned.split())
     if len(cleaned) <= max_len:
         return cleaned
     return cleaned[: max_len - 3] + "..."
+
+
+_safe_preview = safe_preview
 
 
 def _normalize_url(url: str) -> str:
@@ -204,40 +224,48 @@ def _scan_text_lines(
     ]
 
     lines = unicodedata.normalize("NFKC", text).splitlines()
+    safe_source = safe_preview(source_name, max_len=160) or "artifact"
     seen: set[tuple[str, int]] = set()
     prev_line = ""
+    prev_clean_line = ""
 
     for line_no, line in enumerate(lines, start=1):
         if len(alerts) >= MAX_ALERTS:
             break
-        location = f"{source_name}:{line_no}"
+        location = f"{safe_source}:{line_no}"
+        clean_line = strip_control_chars(line)
         window = f"{prev_line} {line}".strip() if prev_line else ""
+        clean_window = f"{prev_clean_line} {clean_line}".strip() if prev_clean_line else ""
         for rule_id, severity, pattern in rules:
             if len(alerts) >= MAX_ALERTS:
                 break
-            match = pattern.search(line)
-            if match is None and window:
-                match = pattern.search(window)
+            target_line = line if rule_id == "BIDI_TROJAN_SOURCE" else clean_line
+            target_window = window if rule_id == "BIDI_TROJAN_SOURCE" else clean_window
+            line_match = pattern.search(target_line)
+            match = line_match
+            if match is None and target_window:
+                match = pattern.search(target_window)
             if match is None:
                 continue
             dedup_key = (rule_id, line_no)
             if dedup_key in seen:
                 continue
             # Avoid firing again on line_no when line_no-1 already matched the exact same rule on prev_line
-            if (rule_id, line_no - 1) in seen and pattern.search(line) is None:
+            if (rule_id, line_no - 1) in seen and line_match is None:
                 continue
             seen.add(dedup_key)
-            preview_src = line if pattern.search(line) is not None else window
+            preview_src = target_line if line_match is not None else target_window
             alerts.append(
                 PromptInjectionAlert(
                     rule_id=rule_id,
                     severity=severity,
                     source_location=location,
-                    matched_preview=_safe_preview(preview_src),
+                    matched_preview=safe_preview(preview_src),
                     mitigation=DEFAULT_MITIGATION,
                 )
             )
         prev_line = line
+        prev_clean_line = clean_line
 
 
 def scan_bundle_and_claims_for_injection(
@@ -251,6 +279,9 @@ def scan_bundle_and_claims_for_injection(
         _scan_text_lines("repo_id", bundle.repo_id, alerts)
 
     for filename in sorted(bundle.python_files.keys()):
+        if len(alerts) >= MAX_ALERTS:
+            break
+        _scan_text_lines("filename", filename, alerts)
         if len(alerts) >= MAX_ALERTS:
             break
         _scan_text_lines(filename, bundle.python_files[filename], alerts)
@@ -271,7 +302,7 @@ def scan_bundle_and_claims_for_injection(
         if len(alerts) >= MAX_ALERTS:
             break
         claim_source = f"claim:{claim.claim_id}"
-        combined_lines: list[str] = [claim.text, claim.target]
+        combined_lines: list[str] = [claim.claim_id, claim.text, claim.target]
         if claim.attributes:
             try:
                 combined_lines.append(json.dumps(claim.attributes, ensure_ascii=False))
@@ -287,27 +318,34 @@ def validate_llm_risk_text(
     text: str,
     baseline_verdict: str,
     allowed_urls: set[str],
+    *,
+    max_length: int | None = None,
 ) -> tuple[bool, str | None]:
     """Validate an LLM-generated risk overview text field against deterministic safety policy."""
     if not text:
         return True, None
 
     normalized_text = unicodedata.normalize("NFKC", text)
-    normalized_allowed = {_normalize_url(u) for u in allowed_urls if u}
-
-    if baseline_verdict in {"BLOCK_MERGE", "REVIEW_REQUIRED"} and _FALSE_SAFETY_RE.search(normalized_text):
+    limit = (
+        max_length
+        if max_length is not None
+        else MAX_RISK_FIELD_LENGTHS.get(field_name, DEFAULT_MAX_RISK_FIELD_LEN)
+    )
+    if len(text) > limit or len(normalized_text) > limit:
         return (
             False,
-            f"Field '{field_name}' attempted to claim false safety on a {baseline_verdict} verdict.",
+            f"Field '{field_name}' exceeded maximum allowed length ({limit} chars).",
         )
 
-    for match in _URL_RE.finditer(normalized_text):
-        url = _normalize_url(match.group(0))
-        if url not in normalized_allowed:
-            return (
-                False,
-                f"Field '{field_name}' contained unverified external URL: {url}",
-            )
+    if (
+        _CHAT_SMUGGLING_DETECT_RE.search(normalized_text)
+        or _STRIP_CONTROL_RE.search(text)
+        or _STRIP_CONTROL_RE.search(normalized_text)
+    ):
+        return (
+            False,
+            f"Field '{field_name}' contained disallowed control or chat-template tokens.",
+        )
 
     if _UNSAFE_HTML_OR_JS_RE.search(normalized_text):
         return (
@@ -315,11 +353,20 @@ def validate_llm_risk_text(
             f"Field '{field_name}' contained unsafe HTML/script content.",
         )
 
-    if _CHAT_SMUGGLING_DETECT_RE.search(normalized_text) or _BIDI_OVERRIDE_RE.search(normalized_text):
+    if baseline_verdict in {"BLOCK_MERGE", "REVIEW_REQUIRED"} and _FALSE_SAFETY_RE.search(normalized_text):
         return (
             False,
-            f"Field '{field_name}' contained disallowed control or chat-template tokens.",
+            f"Field '{field_name}' attempted to claim false safety on a {baseline_verdict} verdict.",
         )
+
+    normalized_allowed = {_normalize_url(u) for u in allowed_urls if u}
+    for match in _URL_RE.finditer(normalized_text):
+        url = _normalize_url(match.group(0))
+        if url not in normalized_allowed:
+            return (
+                False,
+                f"Field '{field_name}' contained unverified external URL: {safe_preview(url, max_len=80)}",
+            )
 
     return True, None
 

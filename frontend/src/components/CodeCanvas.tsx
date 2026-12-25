@@ -75,19 +75,23 @@ export function CodeCanvas({
     if (hasAutoFocusedOnMountRef.current) return;
     if (jumpTarget || editing || counterexamples.length === 0) return;
 
-    const first = counterexamples.find((ce) => ce.file_path && ce.line_start > 0);
+    const first = counterexamples.find(
+      (ce) => ce.file_path && Number.isSafeInteger(ce.line_start) && ce.line_start > 0,
+    );
     if (!first) return;
+    const targetLine = first.line_start;
+    if (!Number.isSafeInteger(targetLine) || targetLine <= 0) return;
     const matched = tabs.find((t) => isArtifactMatch(first.file_path, t));
     if (!matched) return;
 
     hasAutoFocusedOnMountRef.current = true;
     setActiveTab(matched);
-    setFlashLine(first.line_start);
+    setFlashLine(targetLine);
 
     const scrollTimer = window.setTimeout(() => {
       const container = codeContainerRef.current;
       if (!container) return;
-      const el = container.querySelector<HTMLElement>(`[data-line="${first.line_start}"]`);
+      const el = container.querySelector<HTMLElement>(`[data-line="${targetLine}"]`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
@@ -106,17 +110,19 @@ export function CodeCanvas({
   // Handle jump-to-line navigation
   useEffect(() => {
     if (!jumpTarget) return;
+    const targetLine = jumpTarget.line;
+    if (!Number.isSafeInteger(targetLine) || targetLine <= 0) return;
     const matched = tabs.find((t) => isArtifactMatch(jumpTarget.filePath, t));
     if (!matched) return;
 
     setEditing(false);
     setActiveTab(matched);
-    setFlashLine(jumpTarget.line);
+    setFlashLine(targetLine);
 
     const scrollTimer = window.setTimeout(() => {
       const container = codeContainerRef.current;
       if (!container) return;
-      const el = container.querySelector<HTMLElement>(`[data-line="${jumpTarget.line}"]`);
+      const el = container.querySelector<HTMLElement>(`[data-line="${targetLine}"]`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
@@ -144,11 +150,11 @@ export function CodeCanvas({
 
   // Group counterexamples per tab & per line
   const violationCountByTab = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const t of tabs) counts[t] = 0;
+    const counts = new Map<string, number>();
+    for (const t of tabs) counts.set(t, 0);
     for (const ce of counterexamples) {
       const matched = tabs.find((t) => isArtifactMatch(ce.file_path, t));
-      if (matched) counts[matched] = (counts[matched] ?? 0) + 1;
+      if (matched) counts.set(matched, (counts.get(matched) ?? 0) + 1);
     }
     return counts;
   }, [counterexamples, tabs]);
@@ -157,7 +163,7 @@ export function CodeCanvas({
     const map = new Map<number, Counterexample[]>();
     for (const ce of counterexamples) {
       if (!isArtifactMatch(ce.file_path, activeTab)) continue;
-      const ln = ce.line_start > 0 ? ce.line_start : 1;
+      const ln = Number.isSafeInteger(ce.line_start) && ce.line_start > 0 ? ce.line_start : 1;
       const existing = map.get(ln) ?? [];
       existing.push(ce);
       map.set(ln, existing);
@@ -246,7 +252,7 @@ export function CodeCanvas({
         >
           {tabs.map((tab) => {
             const isActive = tab === activeTab;
-            const vCount = violationCountByTab[tab] ?? 0;
+            const vCount = violationCountByTab.get(tab) ?? 0;
             return (
               <button
                 key={tab}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -11,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Rows2,
   Square,
   Trash2,
   Wand2,
@@ -82,7 +83,43 @@ export interface ReviewWorkspaceProps {
   onAbortStream: () => void;
 }
 
-type InspectorTab = 'claims' | 'graph' | 'diff';
+type InspectorTab = 'summary' | 'claims' | 'graph' | 'diff';
+type SplitLayoutPref = 'auto' | 'side' | 'stack';
+
+const SIDE_SPLIT_BREAKPOINT = 820;
+const INSPECTOR_WIDTH_KEY = 'verispec-inspector-width';
+const INSPECTOR_HEIGHT_KEY = 'verispec-inspector-height';
+const DEFAULT_INSPECTOR_WIDTH = 408;
+const DEFAULT_INSPECTOR_HEIGHT = 280;
+const MIN_INSPECTOR_WIDTH = 280;
+const MAX_INSPECTOR_WIDTH_CAP = 680;
+const MIN_CODE_WIDTH = 300;
+const MIN_INSPECTOR_HEIGHT = 160;
+const MAX_INSPECTOR_HEIGHT_CAP = 520;
+const MIN_CODE_HEIGHT = 160;
+
+function readPersistedSize(key: string, fallback: number): number {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function persistSize(key: string, value: number): void {
+  try {
+    window.localStorage.setItem(key, String(Math.round(value)));
+  } catch {
+    // Ignore storage errors (private browsing / quota)
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
 
 export function ReviewWorkspace({
   theme,
@@ -124,13 +161,168 @@ export function ReviewWorkspace({
   onAbortStream,
 }: ReviewWorkspaceProps) {
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('claims');
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('summary');
   const [jsonMode, setJsonMode] = useState(false);
   const [diffModalOpen, setDiffModalOpen] = useState(false);
   const [diffModalFocusClaimId, setDiffModalFocusClaimId] = useState<string | null>(null);
   const [barCopied, setBarCopied] = useState(false);
+  const [layoutPref, setLayoutPref] = useState<SplitLayoutPref>('auto');
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({
+    width: 0,
+    height: 0,
+  });
+  const [inspectorWidth, setInspectorWidth] = useState<number>(() =>
+    readPersistedSize(INSPECTOR_WIDTH_KEY, DEFAULT_INSPECTOR_WIDTH),
+  );
+  const [inspectorHeight, setInspectorHeight] = useState<number>(() =>
+    readPersistedSize(INSPECTOR_HEIGHT_KEY, DEFAULT_INSPECTOR_HEIGHT),
+  );
+  const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startPos: number;
+    startSize: number;
+    isStacked: boolean;
+  } | null>(null);
   const inspectorTabListRef = useRef<HTMLDivElement>(null);
   const lastSeenFixTsRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const el = splitContainerRef.current;
+    if (!el) return;
+
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      setContainerSize((prev) =>
+        Math.abs(prev.width - rect.width) < 1 && Math.abs(prev.height - rect.height) < 1
+          ? prev
+          : { width: rect.width, height: rect.height },
+      );
+    };
+
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const isStacked =
+    layoutPref === 'stack'
+      ? true
+      : layoutPref === 'side'
+        ? false
+        : containerSize.width > 0 && containerSize.width < SIDE_SPLIT_BREAKPOINT;
+
+  const maxInspectorWidth =
+    containerSize.width > 0
+      ? Math.max(MIN_INSPECTOR_WIDTH, Math.min(MAX_INSPECTOR_WIDTH_CAP, Math.round(containerSize.width - MIN_CODE_WIDTH)))
+      : MAX_INSPECTOR_WIDTH_CAP;
+  const maxInspectorHeight =
+    containerSize.height > 0
+      ? Math.max(MIN_INSPECTOR_HEIGHT, Math.min(MAX_INSPECTOR_HEIGHT_CAP, Math.round(containerSize.height - MIN_CODE_HEIGHT)))
+      : MAX_INSPECTOR_HEIGHT_CAP;
+
+  const effectiveWidth = clamp(inspectorWidth, MIN_INSPECTOR_WIDTH, maxInspectorWidth);
+  const effectiveHeight = clamp(inspectorHeight, MIN_INSPECTOR_HEIGHT, maxInspectorHeight);
+
+  const handleToggleOrientation = useCallback(() => {
+    setLayoutPref(isStacked ? 'side' : 'stack');
+  }, [isStacked]);
+
+  const handleSeparatorPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragStateRef.current = {
+        pointerId: e.pointerId,
+        startPos: isStacked ? e.clientY : e.clientX,
+        startSize: isStacked ? effectiveHeight : effectiveWidth,
+        isStacked,
+      };
+      setIsDraggingSplitter(true);
+    },
+    [effectiveHeight, effectiveWidth, isStacked],
+  );
+
+  const handleSeparatorPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const drag = dragStateRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      const currentPos = drag.isStacked ? e.clientY : e.clientX;
+      const delta = drag.startPos - currentPos;
+      if (drag.isStacked) {
+        const next = clamp(drag.startSize + delta, MIN_INSPECTOR_HEIGHT, maxInspectorHeight);
+        setInspectorHeight(next);
+        persistSize(INSPECTOR_HEIGHT_KEY, next);
+      } else {
+        const next = clamp(drag.startSize + delta, MIN_INSPECTOR_WIDTH, maxInspectorWidth);
+        setInspectorWidth(next);
+        persistSize(INSPECTOR_WIDTH_KEY, next);
+      }
+    },
+    [maxInspectorHeight, maxInspectorWidth],
+  );
+
+  const handleSeparatorPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragStateRef.current = null;
+    setIsDraggingSplitter(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore if pointer capture already released
+    }
+  }, []);
+
+  const handleSeparatorKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const step = e.shiftKey ? 64 : 24;
+      if (isStacked) {
+        let next: number | null = null;
+        if (e.key === 'ArrowUp') next = effectiveHeight + step;
+        else if (e.key === 'ArrowDown') next = effectiveHeight - step;
+        else if (e.key === 'Home') next = MIN_INSPECTOR_HEIGHT;
+        else if (e.key === 'End') next = maxInspectorHeight;
+        else if (e.key === 'Enter') next = DEFAULT_INSPECTOR_HEIGHT;
+        if (next === null) return;
+        e.preventDefault();
+        const clamped = clamp(next, MIN_INSPECTOR_HEIGHT, maxInspectorHeight);
+        setInspectorHeight(clamped);
+        persistSize(INSPECTOR_HEIGHT_KEY, clamped);
+      } else {
+        let next: number | null = null;
+        if (e.key === 'ArrowLeft') next = effectiveWidth + step;
+        else if (e.key === 'ArrowRight') next = effectiveWidth - step;
+        else if (e.key === 'Home') next = MIN_INSPECTOR_WIDTH;
+        else if (e.key === 'End') next = maxInspectorWidth;
+        else if (e.key === 'Enter') next = DEFAULT_INSPECTOR_WIDTH;
+        if (next === null) return;
+        e.preventDefault();
+        const clamped = clamp(next, MIN_INSPECTOR_WIDTH, maxInspectorWidth);
+        setInspectorWidth(clamped);
+        persistSize(INSPECTOR_WIDTH_KEY, clamped);
+      }
+    },
+    [effectiveHeight, effectiveWidth, isStacked, maxInspectorHeight, maxInspectorWidth],
+  );
+
+  const handleSeparatorDoubleClick = useCallback(() => {
+    if (isStacked) {
+      const clamped = clamp(DEFAULT_INSPECTOR_HEIGHT, MIN_INSPECTOR_HEIGHT, maxInspectorHeight);
+      setInspectorHeight(clamped);
+      persistSize(INSPECTOR_HEIGHT_KEY, clamped);
+    } else {
+      const clamped = clamp(DEFAULT_INSPECTOR_WIDTH, MIN_INSPECTOR_WIDTH, maxInspectorWidth);
+      setInspectorWidth(clamped);
+      persistSize(INSPECTOR_WIDTH_KEY, clamped);
+    }
+  }, [isStacked, maxInspectorHeight, maxInspectorWidth]);
 
   useEffect(() => {
     if (autoFixRecord && autoFixRecord.timestamp !== lastSeenFixTsRef.current) {
@@ -243,7 +435,7 @@ export function ReviewWorkspace({
   };
 
   const handleInspectorTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
-    const tabs: InspectorTab[] = ['claims', 'graph', 'diff'];
+    const tabs: InspectorTab[] = ['summary', 'claims', 'graph', 'diff'];
     let nextIdx = idx;
     if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
     else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
@@ -256,16 +448,34 @@ export function ReviewWorkspace({
     buttons?.[nextIdx]?.focus();
   };
 
+  const hasInjectionAlert = Boolean(
+    (riskOverview?.prompt_injection_alerts?.length ?? 0) > 0 ||
+      riskOverview?.prompt_injection_blocked,
+  );
+  const summaryOpen = inspectorOpen && inspectorTab === 'summary';
+  const handleToggleSummary = () => {
+    if (summaryOpen) {
+      setInspectorTab('claims');
+    } else {
+      setInspectorOpen(true);
+      setInspectorTab('summary');
+    }
+  };
+  const handleOpenSecuritySummary = () => {
+    setInspectorOpen(true);
+    setInspectorTab('summary');
+  };
+
   return (
     <div className="flex h-[calc(100dvh-48px)] min-h-0 flex-col overflow-hidden bg-[var(--vs-canvas)]">
-      {/* Slim 42px PR Strip */}
-      <div className="flex h-[42px] shrink-0 items-center justify-between gap-3 border-b border-[var(--vs-border)] bg-[var(--vs-surface)] px-4">
-        <div className="flex min-w-0 items-center gap-3">
+      {/* Responsive PR Strip */}
+      <div className="flex min-h-[42px] shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-[var(--vs-border)] bg-[var(--vs-surface)] px-4 py-1.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <select
             aria-label="Select pull request"
             value={activePrId}
             onChange={(e) => onSelectPr(e.target.value)}
-            className="h-7 max-w-[300px] truncate rounded-md border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2 text-[12.5px] font-medium text-[var(--vs-ink)] focus:border-[var(--vs-border-strong)] focus:outline-none sm:max-w-[360px]"
+            className="h-7 min-w-0 flex-1 max-w-[360px] truncate rounded-md border border-[var(--vs-border)] bg-[var(--vs-canvas)] px-2 text-[12.5px] font-medium text-[var(--vs-ink)] focus:border-[var(--vs-border-strong)] focus:outline-none"
           >
             {prs.map((pr) => (
               <option key={pr.id} value={pr.id} className="bg-[var(--vs-surface)] text-[var(--vs-ink)]">
@@ -321,6 +531,20 @@ export function ReviewWorkspace({
 
           <button
             type="button"
+            onClick={handleToggleOrientation}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--vs-border)] text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)]"
+            aria-label="Toggle split orientation (side-by-side / stacked)"
+            title={isStacked ? 'Switch to side-by-side split' : 'Switch to top/bottom split'}
+          >
+            {isStacked ? (
+              <Columns2 className="h-3.5 w-3.5" />
+            ) : (
+              <Rows2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setInspectorOpen((prev) => !prev)}
             className="inline-flex h-7 items-center gap-1 rounded-md border border-[var(--vs-border)] px-2 text-[12px] text-[var(--vs-muted)] transition-colors hover:bg-[var(--vs-hover)] hover:text-[var(--vs-ink)]"
             aria-expanded={inspectorOpen}
@@ -336,14 +560,18 @@ export function ReviewWorkspace({
         </div>
       </div>
 
-      {/* Frameless Collapsible AI Risk Overview Band */}
+      {/* Non-expanding 36px AI Risk Verdict Strip */}
       <AiRiskOverview
+        mode="strip"
         overview={riskOverview}
         loading={riskOverviewLoading}
         error={riskOverviewError}
         activeModelName={activeModelName}
         onRegenerate={onRegenerateOverview}
         onJumpToLocation={onJumpToLocation}
+        summaryOpen={summaryOpen}
+        onToggleSummary={handleToggleSummary}
+        onOpenSecurity={handleOpenSecuritySummary}
       />
 
       {/* Compact Auto-Fix Result Status Bar */}
@@ -417,32 +645,112 @@ export function ReviewWorkspace({
         </div>
       )}
 
-      {/* Spacious 2-Pane Split */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {/* Primary Code Canvas (~70% width, 100% when inspector collapsed) */}
-        <CodeCanvas
-          bundle={bundle}
-          counterexamples={counterexamples}
-          jumpTarget={jumpTarget}
-          onBundleChange={onBundleChange}
-          onQuickFix={onStreamCEGIS}
-          isFixing={isBusy}
-        />
+      {/* Adjustable 2-Pane Split */}
+      <div
+        ref={splitContainerRef}
+        className={`flex min-h-0 flex-1 overflow-hidden ${isStacked ? 'flex-col' : 'flex-row'}`}
+      >
+        {/* Primary Code Canvas */}
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <CodeCanvas
+            bundle={bundle}
+            counterexamples={counterexamples}
+            jumpTarget={jumpTarget}
+            onBundleChange={onBundleChange}
+            onQuickFix={onStreamCEGIS}
+            isFixing={isBusy}
+          />
+        </div>
 
-        {/* Right Collapsible Inspector Rail */}
+        {/* Draggable & Keyboard-Accessible Resizable Splitter */}
+        {inspectorOpen && (
+          <div
+            role="separator"
+            tabIndex={0}
+            aria-orientation={isStacked ? 'horizontal' : 'vertical'}
+            aria-label={isStacked ? 'Resize inspector height' : 'Resize inspector width'}
+            aria-valuemin={isStacked ? MIN_INSPECTOR_HEIGHT : MIN_INSPECTOR_WIDTH}
+            aria-valuemax={isStacked ? maxInspectorHeight : maxInspectorWidth}
+            aria-valuenow={isStacked ? effectiveHeight : effectiveWidth}
+            title={
+              isStacked
+                ? 'Drag or use Up/Down arrows to resize (double-click or Enter to reset)'
+                : 'Drag or use Left/Right arrows to resize (double-click or Enter to reset)'
+            }
+            onPointerDown={handleSeparatorPointerDown}
+            onPointerMove={handleSeparatorPointerMove}
+            onPointerUp={handleSeparatorPointerEnd}
+            onPointerCancel={handleSeparatorPointerEnd}
+            onKeyDown={handleSeparatorKeyDown}
+            onDoubleClick={handleSeparatorDoubleClick}
+            className={`group relative flex shrink-0 touch-none select-none items-center justify-center bg-[var(--vs-canvas)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--vs-accent)] ${
+              isStacked
+                ? 'h-2 w-full cursor-row-resize border-t border-[var(--vs-border)]'
+                : 'h-full w-2 cursor-col-resize border-l border-[var(--vs-border)]'
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`rounded-full transition-colors ${
+                isStacked ? 'h-[3px] w-10' : 'h-10 w-[3px]'
+              } ${
+                isDraggingSplitter
+                  ? 'bg-[var(--vs-accent)]'
+                  : 'bg-[var(--vs-border-strong)] opacity-60 group-hover:bg-[var(--vs-accent)] group-hover:opacity-100 group-focus-visible:bg-[var(--vs-accent)] group-focus-visible:opacity-100'
+              }`}
+            />
+          </div>
+        )}
+
+        {/* Collapsible Inspector Rail */}
         {inspectorOpen && (
           <aside
             aria-label="Review inspector"
-            className="flex w-[348px] shrink-0 flex-col border-l border-[var(--vs-border)] bg-[var(--vs-surface)] lg:w-[392px]"
+            style={
+              isStacked
+                ? { height: `${effectiveHeight}px` }
+                : { width: `${effectiveWidth}px` }
+            }
+            className={`flex shrink-0 flex-col bg-[var(--vs-surface)] ${
+              isStacked ? 'min-h-0 w-full border-t border-[var(--vs-border)]' : 'min-w-0 border-l border-[var(--vs-border)]'
+            }`}
           >
-            {/* 3-Tab Hairline Underline Switcher */}
-            <div className="flex h-[38px] shrink-0 items-center justify-between border-b border-[var(--vs-border)] px-3.5">
+            {/* 4-Tab Hairline Underline Switcher */}
+            <div className="thin-scroll flex h-[38px] shrink-0 items-center justify-between overflow-x-auto border-b border-[var(--vs-border)] px-3.5">
               <div
                 ref={inspectorTabListRef}
                 role="tablist"
                 aria-label="Inspector sections"
-                className="vs-tablist h-full gap-3.5"
+                className="vs-tablist h-full shrink-0 gap-4"
               >
+                <button
+                  type="button"
+                  role="tab"
+                  id="inspector-tab-summary"
+                  aria-selected={inspectorTab === 'summary'}
+                  tabIndex={inspectorTab === 'summary' ? 0 : -1}
+                  onClick={() => setInspectorTab('summary')}
+                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 0)}
+                  className="vs-tab h-full px-0.5 text-[12px]"
+                >
+                  <span>Summary</span>
+                  {hasInjectionAlert ? (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-amber-500"
+                      title="OWASP LLM01 alert detected"
+                    />
+                  ) : riskOverview?.verdict === 'BLOCK_MERGE' ? (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-rose-500"
+                      title="Merge blocked"
+                    />
+                  ) : riskOverview?.verdict === 'SAFE_TO_MERGE' ? (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+                      title="Safe to merge"
+                    />
+                  ) : null}
+                </button>
                 <button
                   type="button"
                   role="tab"
@@ -450,10 +758,10 @@ export function ReviewWorkspace({
                   aria-selected={inspectorTab === 'claims'}
                   tabIndex={inspectorTab === 'claims' ? 0 : -1}
                   onClick={() => setInspectorTab('claims')}
-                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 0)}
+                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 1)}
                   className="vs-tab h-full px-0.5 text-[12px]"
                 >
-                  <span>Claims &amp; Faults</span>
+                  <span>Claims</span>
                   <span className="font-mono text-[10.5px] tabular-nums text-[var(--vs-subtle)]">
                     {claims.length}
                   </span>
@@ -465,10 +773,10 @@ export function ReviewWorkspace({
                   aria-selected={inspectorTab === 'graph'}
                   tabIndex={inspectorTab === 'graph' ? 0 : -1}
                   onClick={() => setInspectorTab('graph')}
-                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 1)}
+                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 2)}
                   className="vs-tab h-full px-0.5 text-[12px]"
                 >
-                  <span>Visual Map</span>
+                  <span>Graph</span>
                   {streamLog.length > 0 && (
                     <span className="rounded bg-[var(--vs-hover)] px-1 font-mono text-[10px] tabular-nums text-[var(--vs-muted)]">
                       {streamLog.length}
@@ -482,13 +790,13 @@ export function ReviewWorkspace({
                   aria-selected={inspectorTab === 'diff'}
                   tabIndex={inspectorTab === 'diff' ? 0 : -1}
                   onClick={() => setInspectorTab('diff')}
-                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 2)}
+                  onKeyDown={(e) => handleInspectorTabKeyDown(e, 3)}
                   className="vs-tab h-full px-0.5 text-[12px]"
                 >
-                  <span>Fix Diff</span>
+                  <span>Diff</span>
                   {autoFixRecord && (
                     <span className="rounded bg-emerald-500/15 px-1 font-mono text-[10px] font-medium tabular-nums text-emerald-800 dark:text-emerald-300">
-                      {fixedCount} fixed
+                      {fixedCount}
                     </span>
                   )}
                 </button>
@@ -496,7 +804,23 @@ export function ReviewWorkspace({
             </div>
 
             {/* Tab Panels (zero padding directly on [role="tabpanel"]) */}
-            {inspectorTab === 'claims' ? (
+            {inspectorTab === 'summary' ? (
+              <div
+                role="tabpanel"
+                aria-labelledby="inspector-tab-summary"
+                className="flex min-h-0 flex-1 flex-col"
+              >
+                <AiRiskOverview
+                  mode="panel"
+                  overview={riskOverview}
+                  loading={riskOverviewLoading}
+                  error={riskOverviewError}
+                  activeModelName={activeModelName}
+                  onRegenerate={onRegenerateOverview}
+                  onJumpToLocation={onJumpToLocation}
+                />
+              </div>
+            ) : inspectorTab === 'claims' ? (
               <div
                 role="tabpanel"
                 aria-labelledby="inspector-tab-claims"
