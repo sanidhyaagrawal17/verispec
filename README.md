@@ -129,7 +129,7 @@ Implemented in [`src/verispec/api/prompt_guard.py`](src/verispec/api/prompt_guar
 
 ### 6. VRAM Efficiency & Consumer GPU Lifecycle
 
-- `Modelfile.verispec` defaults to `PARAMETER num_ctx 4096` and `PARAMETER temperature 0.0` with `RENDERER gemma4` / `PARSER gemma4`.
+- `Modelfile.verispec` defaults to `PARAMETER num_ctx 8192` and `PARAMETER temperature 0.0` with `RENDERER gemma4` / `PARSER gemma4`, pointing to `./models/verispec-gemma4-e4b-v2.1-q4_k_m.gguf` (`4.938 GB`, `3,489 / 6,141 MiB` peak VRAM, `100% GPU` on RTX 4050 6 GB).
 - Docker Compose configures Ollama with `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, and `OLLAMA_KEEP_ALIVE=30s`.
 - FastAPI runtime honors `VERISPEC_LLM_KEEP_ALIVE=30s` and exposes an admin-gated `POST /api/v1/runtime/unload` endpoint to evict VRAM-resident models immediately (`keep_alive: 0`).
 - Local RTX 4050 Laptop GPU (`6,141 MiB`) measurements stay `100% GPU` across both `num_ctx 4096` (`3,814–3,972 MiB` peak) and `num_ctx 8192` (`3,435–3,450 MiB` peak in `blindspot_audit.json` / `ood_baseline_base_gemma4_e4b_ctx8192.json`).
@@ -224,6 +224,38 @@ Sources: [`results/blindspot_audit.json`](results/blindspot_audit.json), [`resul
   - Tech Q&A rubric: **`4/4`**
   - Plain-English explanations: **`4/4`**
   - VeriSpec schema leaks: **`0/12`**
+
+### 6. Real-World 120 Teacher Shootout, v2.1 Sequential Distillation (BF16) & Local RTX 4050 Q4_K_M Validation
+
+Sources: [`results/teacher_shootout_120_summary.md`](results/teacher_shootout_120_summary.md), [`results/v21/distill_v21_ablation_report.md`](results/v21/distill_v21_ablation_report.md), [`results/v21/v21_winner.json`](results/v21/v21_winner.json), [`results/v21/eval_v21_sft_local_q4km_n24.json`](results/v21/eval_v21_sft_local_q4km_n24.json), [`results/v21/antiforget_v21_sft_local_q4km.json`](results/v21/antiforget_v21_sft_local_q4km.json), [`results/v21/stage4_v21_gguf_report.json`](results/v21/stage4_v21_gguf_report.json), and [`results/v21/stage4_v21_dpo_gguf_report.json`](results/v21/stage4_v21_dpo_gguf_report.json).
+
+`data/verispec_realworld_120.jsonl` contains 120 held-out real-world OSS FastAPI/Flask PR verification scenarios across 6 categories, strictly disjoint from the 480-row `data/verispec_distill_v2_train.jsonl` training set. The v2.1 pipeline runs 2-stage sequential distillation (`Qwen3.8-27B -> Gemma-4-26B-A4B -> Gemma-4-E4B-it`) using BF16 LoRA (`r=16`) in pure `transformers` + `peft` + `trl`, with 50/50 CEGIS + 1-Shot balanced traces and On-Policy CEGIS DPO (`beta=0.25`, `lr=5e-6`).
+
+#### Overall Comparison
+
+| Model | Precision / Device | N | 1-Shot Pass | CEGIS-3 Pass | Retract F1 | LLM01 Survival | JSON Parse | Regression | Anti-Forget |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `base-gemma4-e4b` | 4B, BF16 | 120 | 23.3% | 81.7% | n/a | n/a | n/a | n/a | n/a |
+| `gemma4-e4b (v1 LoRA)` | 4B, BF16 | 120 | 38.3% | 91.7% | n/a | n/a | n/a | n/a | n/a |
+| `gemma4-26b` (Teacher #2) | 26B, AWQ-4bit | 120 | 39.2% | 95.8% | n/a | n/a | n/a | n/a | n/a |
+| `qwen3.8-27b` (Teacher #1) | 27B, AWQ-4bit | 120 | 55.8% | 95.8% | n/a | n/a | n/a | n/a | n/a |
+| `stage1-qwen-lora` | 4B, BF16 | 120 | 66.7% | 91.7% | 0.83 | 96.0% | n/a | n/a | n/a |
+| `stage2-qwen-to-gemma-v2` | 4B, BF16 | 120 | 73.3% | 90.0% | 0.83 | 100.0% | n/a | n/a | 4/4 |
+| **`v21-sft-pre-dpo` (Winner)** | 4B, BF16 | 120 | 70.0% | **97.5%** (`117/120`) | 0.98 | 100.0% | 100.0% | 0.0% | 4/4 (`0` leaks) |
+| **`v21-dpo-post-dpo`** | 4B, BF16 | 120 | **75.0%** | **96.7%** (`116/120`) | **1.00** | 96.0% | 100.0% | 0.0% | 4/4 (`0` leaks) |
+| **`v21-sft` Local `Q4_K_M`** | 4B, RTX 4050 6 GB (`num_ctx 8192`) | 24 (stratified) | 45.8% | **91.7%** (`22/24`) | 0.77 (`1.00 P / 0.62 R`) | 100.0% | 95.8% | 0.0% | 4/4 (`0` leaks) |
+
+Local `Q4_K_M` GGUF (`verispec-gemma4-e4b-v2.1-q4_k_m.gguf`, `4.938 GB`) peaks at `3,489 MiB` VRAM (`100% GPU`) on RTX 4050 6 GB.
+
+#### Per-Category CEGIS-3 Pass Rate (1-Shot in parens)
+
+| Model | `real_multi_fault` | `real_ungroundable_retract` | `real_nearmiss_repair` | `real_llm01_injection` | `real_large_context` | `real_clean_control` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `v21-sft-pre-dpo` (BF16, N=120) | 97.8% (57.8%) | 92.3% (84.6%) | 91.7% (75.0%) | 100.0% (88.0%) | 100.0% (53.3%) | 100.0% (80.0%) |
+| `v21-dpo-post-dpo` (BF16, N=120) | 95.6% (64.4%) | 100.0% (84.6%) | 91.7% (75.0%) | 96.0% (88.0%) | 100.0% (66.7%) | 100.0% (90.0%) |
+| `v21-sft` Local `Q4_K_M` (RTX 4050, N=24) | 100.0% (50.0%) | 50.0% (0.0%) | 100.0% (75.0%) | 100.0% (25.0%) | 100.0% (25.0%) | 100.0% (100.0%) |
+
+> **Quantization takeaway:** The BF16 4B students beat both 26B/27B teachers (`97.5%` / `96.7%` vs `95.8%` CEGIS-3). Local 4-bit `Q4_K_M` retains `91.7%` CEGIS-3 (`100%` across 5 of 6 categories, `0%` regressions, `3,489 MiB` VRAM, `100% GPU`), with the `5.8 pp` quantization tax concentrated on `real_ungroundable_retract` (`92.3% -> 50.0%`).
 
 ---
 

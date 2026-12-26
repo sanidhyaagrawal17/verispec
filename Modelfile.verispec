@@ -5,14 +5,14 @@
 # Replace the FROM path below with your exported Q4_K_M GGUF file path
 # (or an already-pulled base tag for smoke testing).
 
-FROM ./models/verispec-gemma4-e4b-q4_k_m.gguf
+FROM ./models/verispec-gemma4-e4b-v2.1-q4_k_m.gguf
 
 TEMPLATE {{ .Prompt }}
 RENDERER gemma4
 PARSER gemma4
 
 PARAMETER temperature 0.0
-PARAMETER num_ctx 4096
+PARAMETER num_ctx 8192
 PARAMETER stop "<end_of_turn>"
 
 SYSTEM """You are VeriSpec, a deterministic specification-repair engine. Given a sliced ground-truth context from a repository, the original specification claims, and any verifier counterexamples, repair the claims so that EVERY claim is strictly faithful to the ground-truth context with zero violations and zero collateral regressions. Preserve all already-valid claims unchanged. Respond ONLY with a single valid JSON object matching the required schema. Do not wrap the JSON in markdown fences or include prose outside the JSON object."""

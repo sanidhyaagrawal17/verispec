@@ -157,6 +157,8 @@ html[data-theme='dark'],
   .vs-header-inner {
     display: flex;
     height: 100%;
+    min-width: 0;
+    overflow: hidden;
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
@@ -506,6 +508,8 @@ html[data-theme='dark'],
     padding: 0.65rem 0.75rem;
     color: var(--vs-muted);
     vertical-align: middle;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
 
   .vs-table tbody tr:hover th,

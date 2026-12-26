@@ -1,0 +1,13 @@
+{
+  "stage": "stage4_v21_dpo_merge_and_gguf",
+  "status": "ok",
+  "alias": "v21-dpo-post-dpo",
+  "lora_dir": "/content/drive/MyDrive/verispec_colab/distill_v2/v21/v21_dpo_lora",
+  "gguf_path": "/content/drive/MyDrive/verispec_colab/distill_v2/gguf/verispec-gemma4-e4b-v2.1-dpo-q4_k_m.gguf",
+  "size_bytes": 5302281856,
+  "size_gb": 4.938,
+  "sha256": "c18e9d1d8ba4b0d8d96edf958978abd66c0f541a916724eb7f3dfdc3235fe16b",
+  "magic_ok": true,
+  "elapsed_sec": 310.58,
+  "timestamp_utc": "2026-12-26T15:38:42.665643+00:00"
+}

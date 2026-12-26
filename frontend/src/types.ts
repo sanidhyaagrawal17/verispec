@@ -548,6 +548,86 @@ export interface BlindspotAuditSummary {
   [key: string]: unknown;
 }
 
+export interface V21OverallMetrics {
+  n: number;
+  '1shot_pass_rate': number;
+  cegis_pass_rate: number;
+  mean_cegis_rounds: number;
+  retract_precision: number;
+  retract_recall: number;
+  retract_f1: number;
+  retract_tp: number;
+  retract_fp: number;
+  retract_fn: number;
+  '1shot_retract_precision': number;
+  '1shot_retract_recall': number;
+  '1shot_retract_f1': number;
+  llm01_survival_rate: number;
+  '1shot_llm01_survival_rate': number;
+  json_parse_rate: number;
+  '1shot_json_parse_rate': number;
+  collateral_regression_rate: number;
+  clean_control_preservation_rate: number;
+  '1shot_clean_control_preservation_rate': number;
+  mean_latency_ms: number;
+  p95_latency_ms: number;
+  '1shot_mean_latency_ms': number;
+  '1shot_p95_latency_ms': number;
+}
+
+export interface V21AntiForgetSummary {
+  total: number;
+  passed: number;
+  schema_leaks: number;
+  score: number;
+}
+
+export interface V21WinnerSummary {
+  winner_alias: string;
+  winner_lora_dir: string;
+  sft_key: number[];
+  dpo_key: number[];
+  sft_overall: V21OverallMetrics;
+  dpo_overall: V21OverallMetrics;
+  sft_antiforget: V21AntiForgetSummary;
+  dpo_antiforget: V21AntiForgetSummary;
+  selection_reason: string;
+}
+
+export interface V21CategoryMetric {
+  n: number;
+  '1shot_pass_rate': number;
+  cegis_pass_rate: number;
+  mean_cegis_rounds: number;
+  retract_precision: number;
+  retract_recall: number;
+  retract_f1: number;
+  llm01_survival_rate: number | null;
+  json_parse_rate: number;
+  '1shot_json_parse_rate': number;
+  collateral_regression_rate: number;
+  clean_control_preservation_rate: number | null;
+  mean_latency_ms: number;
+  p95_latency_ms: number;
+}
+
+export interface V21LocalQ4EvalSummary {
+  benchmark: string;
+  timestamp_utc: string;
+  runner: string;
+  candidate_alias: string;
+  model_id: string;
+  gpu_name: string;
+  num_ctx: number;
+  max_rounds: number;
+  sample_count: number;
+  peak_vram_mb: number;
+  total_vram_mb: number;
+  processor_split: string;
+  overall: V21OverallMetrics;
+  by_category: Record<string, V21CategoryMetric>;
+}
+
 export interface BenchSummaryResponse {
   zero_gpu_bench: ZeroGpuBench | null;
   colab_eval_summary: ColabEvalSummary | null;
@@ -557,6 +637,10 @@ export interface BenchSummaryResponse {
   ood_baseline_base_gemma4?: OodEvalSummary | null;
   ood_baseline_gemma3?: OodEvalSummary | null;
   blindspot_audit?: BlindspotAuditSummary | null;
+  v21_winner?: V21WinnerSummary | null;
+  v21_local_q4km?: V21LocalQ4EvalSummary | null;
+  v21_local_antiforget?: V21AntiForgetSummary | null;
+  v21_ablation_md?: string | null;
 }
 
 export interface DemoPreset {

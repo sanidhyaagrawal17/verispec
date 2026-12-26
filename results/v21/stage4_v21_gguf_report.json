@@ -1,0 +1,16 @@
+{
+  "stage": "stage4_v21_merge_and_gguf",
+  "mock": false,
+  "status": "ok",
+  "winner_alias": "v21-sft-pre-dpo",
+  "winner_lora_dir": "/content/drive/MyDrive/verispec_colab/distill_v2/v21/v21_sft_lora",
+  "merged_dir": "/content/verispec_v21_merged",
+  "bf16_gguf": "/content/verispec-gemma4-e4b-v2.1-bf16.gguf",
+  "local_q4_gguf": "/content/verispec-gemma4-e4b-v2.1-q4_k_m.gguf",
+  "gguf_path": "/content/drive/MyDrive/verispec_colab/distill_v2/gguf/verispec-gemma4-e4b-v2.1-q4_k_m.gguf",
+  "size_bytes": 5302281824,
+  "size_gb": 4.938,
+  "magic_ok": true,
+  "elapsed_sec": 293.18,
+  "timestamp_utc": "2026-12-26T15:16:58.104302+00:00"
+}

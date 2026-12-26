@@ -268,6 +268,10 @@ def test_bench_summary_missing_and_present(tmp_path: Path, monkeypatch: pytest.M
         "blindspot_audit": None,
         "ood_baseline_base_gemma4": None,
         "ood_baseline_gemma3": None,
+        "v21_winner": None,
+        "v21_local_q4km": None,
+        "v21_local_antiforget": None,
+        "v21_ablation_md": None,
     }
 
     (results_dir / "zero_gpu_bench.json").write_text(
@@ -288,6 +292,20 @@ def test_bench_summary_missing_and_present(tmp_path: Path, monkeypatch: pytest.M
     (results_dir / "ood_baseline_gemma3_4b.json").write_text(
         json.dumps({"model": "gemma3:4b", "regimes": {}}), encoding="utf-8"
     )
+    v21_dir = results_dir / "v21"
+    v21_dir.mkdir(parents=True, exist_ok=True)
+    (v21_dir / "v21_winner.json").write_text(
+        json.dumps({"winner": "v21-sft-pre-dpo"}), encoding="utf-8"
+    )
+    (v21_dir / "eval_v21_sft_local_q4km_n24.json").write_text(
+        json.dumps({"model": "verispec-gemma4-e4b-v2.1-q4_k_m", "n": 24}), encoding="utf-8"
+    )
+    (v21_dir / "antiforget_v21_sft_local_q4km.json").write_text(
+        json.dumps({"pass_rate": 1.0}), encoding="utf-8"
+    )
+    (v21_dir / "distill_v21_ablation_report.md").write_text(
+        "# v2.1 Ablation Report\n", encoding="utf-8"
+    )
 
     full_resp = client.get("/api/v1/bench/summary")
     assert full_resp.status_code == 200
@@ -298,3 +316,7 @@ def test_bench_summary_missing_and_present(tmp_path: Path, monkeypatch: pytest.M
     assert body["blindspot_audit"]["model"] == "verispec-gemma4:e4b"
     assert body["ood_baseline_base_gemma4"]["model"] == "gemma4:e4b"
     assert body["ood_baseline_gemma3"]["model"] == "gemma3:4b"
+    assert body["v21_winner"]["winner"] == "v21-sft-pre-dpo"
+    assert body["v21_local_q4km"]["n"] == 24
+    assert body["v21_local_antiforget"]["pass_rate"] == 1.0
+    assert body["v21_ablation_md"] == "# v2.1 Ablation Report\n"

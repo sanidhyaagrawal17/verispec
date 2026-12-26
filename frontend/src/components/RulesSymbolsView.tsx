@@ -432,9 +432,14 @@ export function RulesSymbolsView({ bundle, onJumpToCode }: RulesSymbolsViewProps
                         </td>
                         <td
                           data-label="Summary"
-                          className="min-w-0 overflow-hidden whitespace-normal [overflow-wrap:anywhere] pr-4 align-top font-mono text-[11.5px] leading-[1.5] text-[var(--vs-muted)]"
+                          className="min-w-0 overflow-hidden whitespace-normal pr-4 align-top font-mono text-[11.5px] leading-[1.5] text-[var(--vs-muted)]"
                         >
-                          {fact.summary ?? '—'}
+                          <div
+                            className="min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere] pr-2"
+                            title={fact.summary ?? undefined}
+                          >
+                            {fact.summary ?? '—'}
+                          </div>
                         </td>
                         <td
                           data-label="Location"

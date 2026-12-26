@@ -124,8 +124,17 @@ interface PytestInfo {
   line: number;
 }
 
+interface OpenApiRouteInfo {
+  method: string;
+  path: string;
+  statusCode: number | null;
+  securitySchemes: string[];
+  line: number;
+}
+
 interface ParsedArtifacts {
   routes: RouteInfo[];
+  openapiRoutes: OpenApiRouteInfo[];
   tables: TableInfo[];
   indexes: IndexInfo[];
   symbols: Array<{ name: string; params: string[]; filePath: string; line: number }>;
@@ -203,10 +212,19 @@ function parseBundleArtifacts(bundle: ArtifactBundle): ParsedArtifacts {
         continue;
       }
 
-      const fnMatch = line.match(/^(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/);
+      const fnMatch = line.match(/^(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
       if (fnMatch) {
         const fnName = fnMatch[1];
-        const params = fnMatch[2]
+        let sigLines = line;
+        for (let j = i; j < Math.min(lines.length, i + 16); j++) {
+          if (j > i) sigLines += ` ${lines[j].trim()}`;
+          if (lines[j].includes('):') || lines[j].includes(') ->')) break;
+        }
+        const openIdx = sigLines.indexOf('(');
+        const closeIdx = sigLines.lastIndexOf(')');
+        const rawParams =
+          openIdx !== -1 && closeIdx > openIdx ? sigLines.slice(openIdx + 1, closeIdx) : '';
+        const params = rawParams
           .split(',')
           .map((p) => p.trim().split(':')[0]?.split('=')[0]?.trim())
           .filter(Boolean);
@@ -215,10 +233,12 @@ function parseBundleArtifacts(bundle: ArtifactBundle): ParsedArtifacts {
     }
   }
 
-  // Enrich / add from OpenAPI YAML when available
+  // Parse OpenAPI YAML separately so endpoint & security facts match backend parity
+  const openapiRoutes: OpenApiRouteInfo[] = [];
   if (bundle.openapi_yaml) {
     let currentPath = '';
     let currentMethod = '';
+    let inSecurity = false;
     const yamlLines = bundle.openapi_yaml.split('\n');
     for (let i = 0; i < yamlLines.length; i++) {
       const yl = yamlLines[i];
@@ -226,11 +246,20 @@ function parseBundleArtifacts(bundle: ArtifactBundle): ParsedArtifacts {
       if (pathM) {
         currentPath = pathM[1];
         currentMethod = '';
+        inSecurity = false;
         continue;
       }
       const methodM = yl.match(/^\s{4}(get|post|put|patch|delete):\s*$/i);
       if (methodM && currentPath) {
         currentMethod = methodM[1].toUpperCase();
+        inSecurity = false;
+        openapiRoutes.push({
+          method: currentMethod,
+          path: currentPath,
+          statusCode: null,
+          securitySchemes: [],
+          line: i + 1,
+        });
         if (!routes.some((r) => r.method === currentMethod && r.path === currentPath)) {
           routes.push({
             method: currentMethod,
@@ -246,11 +275,27 @@ function parseBundleArtifacts(bundle: ArtifactBundle): ParsedArtifacts {
         continue;
       }
       if (currentPath && currentMethod) {
+        if (/^\s{6}security:\s*$/.test(yl)) {
+          inSecurity = true;
+          continue;
+        }
+        if (inSecurity) {
+          const secM = yl.match(/^\s{8}-\s+([A-Za-z_][A-Za-z0-9_]*)\s*:/);
+          if (secM) {
+            const oaTarget = openapiRoutes[openapiRoutes.length - 1];
+            if (oaTarget) oaTarget.securitySchemes.push(secM[1]);
+            continue;
+          }
+          if (!/^\s{8,}/.test(yl)) inSecurity = false;
+        }
         const respM = yl.match(/^\s{8}['"]?(20\d)['"]?:\s*$/);
         if (respM) {
+          const statusNum = Number(respM[1]);
+          const oaTarget = openapiRoutes[openapiRoutes.length - 1];
+          if (oaTarget && oaTarget.statusCode === null) oaTarget.statusCode = statusNum;
           const target = routes.find((r) => r.method === currentMethod && r.path === currentPath);
           if (target && target.statusCode === null) {
-            target.statusCode = Number(respM[1]);
+            target.statusCode = statusNum;
           }
         }
       }
@@ -296,7 +341,7 @@ function parseBundleArtifacts(bundle: ArtifactBundle): ParsedArtifacts {
     line: passedMatch ? lineNumberOf(pytestLog, passedMatch[0]) : 1,
   };
 
-  return { routes, tables, indexes, symbols, pytest };
+  return { routes, openapiRoutes, tables, indexes, symbols, pytest };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -851,7 +896,12 @@ export async function demoPostExtract(bundle: ArtifactBundle): Promise<ExtractRe
   const facts: ExtractedFact[] = [];
   let seq = 1;
 
+  let endpointCount = 0;
+  let authGuardCount = 0;
+
   for (const r of artifacts.routes) {
+    if (r.filePath === 'openapi.yaml') continue;
+    endpointCount += 1;
     facts.push({
       fact_id: `F${seq++}`,
       kind: 'ENDPOINT',
@@ -863,6 +913,7 @@ export async function demoPostExtract(bundle: ArtifactBundle): Promise<ExtractRe
       metadata: { status_code: r.statusCode, auth_guard: r.authGuard },
     });
     if (r.authGuard) {
+      authGuardCount += 1;
       facts.push({
         fact_id: `F${seq++}`,
         kind: 'AUTH_GUARD',
@@ -871,6 +922,31 @@ export async function demoPostExtract(bundle: ArtifactBundle): Promise<ExtractRe
         summary: `${r.method} ${r.path} requires Depends(${r.authGuard})`,
         file_path: r.filePath,
         line_start: r.line,
+      });
+    }
+  }
+
+  for (const oa of artifacts.openapiRoutes) {
+    endpointCount += 1;
+    facts.push({
+      fact_id: `F${seq++}`,
+      kind: 'OPENAPI_ENDPOINT',
+      key: `${oa.method} ${oa.path}`,
+      summary: `${oa.method} ${oa.path} status=${oa.statusCode ?? '?'}${oa.securitySchemes.length ? ` auth=${oa.securitySchemes.join(',')}` : ''}`,
+      file_path: 'openapi.yaml',
+      line_start: oa.line,
+      metadata: { status_code: oa.statusCode, security: oa.securitySchemes },
+    });
+    if (oa.securitySchemes.length > 0) {
+      authGuardCount += 1;
+      facts.push({
+        fact_id: `F${seq++}`,
+        kind: 'AUTH_GUARD',
+        key: `${oa.method} ${oa.path}`,
+        symbol: oa.securitySchemes[0],
+        summary: `${oa.method} ${oa.path}: ${oa.securitySchemes.join(', ')}`,
+        file_path: 'openapi.yaml',
+        line_start: oa.line,
       });
     }
   }
@@ -924,8 +1000,8 @@ export async function demoPostExtract(bundle: ArtifactBundle): Promise<ExtractRe
     repo_id: bundle.repo_id,
     summary: {
       total_facts: facts.length,
-      endpoints: artifacts.routes.length,
-      auth_guards: artifacts.routes.filter((r) => Boolean(r.authGuard)).length,
+      endpoints: endpointCount,
+      auth_guards: authGuardCount,
       db_tables: artifacts.tables.length,
       db_indexes: artifacts.indexes.length,
       symbols: artifacts.symbols.length,
@@ -1337,90 +1413,183 @@ export async function demoStreamCEGIS(
 export async function demoGetBenchSummary(): Promise<BenchSummaryResponse> {
   return {
     zero_gpu_bench: {
-      bench_file: 'benchmarks/stage4_zero_gpu_500.json',
+      bench_file: 'data/verispec_bench.jsonl',
       cases: 500,
-      domains: ['fintech', 'billing', 'ledger', 'auth', 'analytics', 'devops'],
-      frameworks: { FastAPI: 280, Flask: 120, OpenAPI: 100 },
-      total_claims: 1840,
+      domains: ['customs', 'fleet_iot', 'genomics', 'grid_energy', 'media_drm', 'underwriting'],
+      frameworks: { fastapi: 234, flask: 266 },
+      total_claims: 2874,
       slicer: {
-        mean_full_tokens: 3420,
-        mean_sliced_tokens: 940,
+        mean_full_tokens: 3061.48,
+        mean_sliced_tokens: 838.24,
         mean_token_reduction_pct: 72.52,
-        min_token_reduction_pct: 48.1,
-        mean_slice_latency_ms: 0.44,
+        min_token_reduction_pct: 53.41,
+        mean_slice_latency_ms: 0.247,
       },
       verifier: {
-        tp: 920,
-        tn: 920,
+        tp: 901,
+        tn: 1973,
         fp: 0,
         fn: 0,
         precision: 1.0,
         recall: 1.0,
         f1: 1.0,
         fpr: 0.0,
-        mean_verify_latency_ms: 0.91,
+        mean_verify_latency_ms: 0.21,
         by_claim_type: {
-          ENDPOINT: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          PARAMETER: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          RESPONSE_STATUS: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          SYMBOL_SIGNATURE: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          DB_SCHEMA: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          DB_INDEX: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          TEST_METRIC: { tp: 115, tn: 115, fp: 0, fn: 0 },
-          AUTH_GUARD: { tp: 115, tn: 115, fp: 0, fn: 0 },
+          ENDPOINT: { tp: 103, tn: 258, fp: 0, fn: 0 },
+          DB_INDEX: { tp: 111, tn: 252, fp: 0, fn: 0 },
+          RESPONSE_STATUS: { tp: 114, tn: 247, fp: 0, fn: 0 },
+          AUTH_GUARD: { tp: 118, tn: 239, fp: 0, fn: 0 },
+          SYMBOL_SIGNATURE: { tp: 104, tn: 260, fp: 0, fn: 0 },
+          PARAMETER: { tp: 111, tn: 240, fp: 0, fn: 0 },
+          TEST_METRIC: { tp: 131, tn: 224, fp: 0, fn: 0 },
+          DB_SCHEMA: { tp: 109, tn: 253, fp: 0, fn: 0 },
         },
       },
       cegis_offline: {
-        cases_with_violations: 350,
-        converged_cases: 350,
-        convergence_pct: 100.0,
-        initial_violations_total: 920,
-        final_violations_total: 0,
+        cases_with_violations: 400,
+        converged_cases: 380,
+        convergence_pct: 95.0,
+        initial_violations_total: 901,
+        final_violations_total: 20,
         collateral_regressions_total: 0,
       },
     },
     colab_eval_summary: {
-      bench_path: 'benchmarks/stage4_500.json',
+      bench_path: 'data/verispec_bench.jsonl',
       samples: 500,
-      gpu_name: 'NVIDIA RTX 4050 Laptop GPU',
-      vram_gb: 6,
-      base_model: 'gemma4:e4b',
-      distilled_model: 'verispec-gemma4:e4b',
-      base: {
-        zero_violation_accuracy_pct: 78.4,
-        json_parse_rate_pct: 91.2,
-        collateral_regression_rate_pct: 6.4,
-        mean_latency_ms: 4120,
-        p95_latency_ms: 6850,
-        cases_evaluated: 500,
-      },
-      distilled: {
-        zero_violation_accuracy_pct: 100.0,
-        json_parse_rate_pct: 100.0,
-        collateral_regression_rate_pct: 0.0,
-        mean_latency_ms: 1480,
-        p95_latency_ms: 2340,
-        cases_evaluated: 500,
+      gpu_name: 'NVIDIA A100-SXM4-40GB',
+      vram_gb: 39.49,
+      base_model: 'google/gemma-4-E4B-it',
+      student_adapter: 'artifacts/student/lora',
+      models: {
+        'Base gemma-4-E4B-it': {
+          raw: {
+            regime: 'raw',
+            samples: 500,
+            json_parse_rate: 0.772,
+            zero_violation_accuracy: 0.562,
+            collateral_regression_rate: 0.17,
+            collateral_regressions_total: 87,
+            mean_latency_ms: 662.64,
+            p95_latency_ms: 662.64,
+          },
+          slicer_verifier: {
+            regime: 'slicer_verifier',
+            samples: 500,
+            json_parse_rate: 0.826,
+            zero_violation_accuracy: 0.698,
+            collateral_regression_rate: 0.098,
+            collateral_regressions_total: 50,
+            mean_latency_ms: 398.39,
+            p95_latency_ms: 398.39,
+          },
+          slicer_cegis: {
+            regime: 'slicer_cegis',
+            samples: 500,
+            json_parse_rate: 0.826,
+            zero_violation_accuracy: 0.824,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 486.16,
+            p95_latency_ms: 902.91,
+          },
+        },
+        'Distilled VeriSpec-Gemma4-E4B': {
+          raw: {
+            regime: 'raw',
+            samples: 500,
+            json_parse_rate: 0.87,
+            zero_violation_accuracy: 0.786,
+            collateral_regression_rate: 0.06,
+            collateral_regressions_total: 30,
+            mean_latency_ms: 617.3,
+            p95_latency_ms: 617.3,
+          },
+          slicer_verifier: {
+            regime: 'slicer_verifier',
+            samples: 500,
+            json_parse_rate: 1.0,
+            zero_violation_accuracy: 0.98,
+            collateral_regression_rate: 0.002,
+            collateral_regressions_total: 1,
+            mean_latency_ms: 344.58,
+            p95_latency_ms: 344.58,
+          },
+          slicer_cegis: {
+            regime: 'slicer_cegis',
+            samples: 500,
+            json_parse_rate: 1.0,
+            zero_violation_accuracy: 1.0,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 381.06,
+            p95_latency_ms: 343.76,
+          },
+        },
       },
     },
+    colab_eval_table_md: [
+      '# VeriSpec-Bench Colab Evaluation',
+      '',
+      '| Model | Regime | Samples | JSON Parse Rate | 0-Violation Acc | Collateral Reg Rate | Mean Latency (ms) | P95 Latency (ms) |',
+      '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+      '| Base gemma-4-E4B-it | raw | 500 | 77.2% | 56.2% | 17.0% | 662.6 | 662.6 |',
+      '| Base gemma-4-E4B-it | slicer_verifier | 500 | 82.6% | 69.8% | 9.8% | 398.4 | 398.4 |',
+      '| Base gemma-4-E4B-it | slicer_cegis | 500 | 82.6% | 82.4% | 0.0% | 486.2 | 902.9 |',
+      '| Distilled VeriSpec-Gemma4-E4B | raw | 500 | 87.0% | 78.6% | 6.0% | 617.3 | 617.3 |',
+      '| Distilled VeriSpec-Gemma4-E4B | slicer_verifier | 500 | 100.0% | 98.0% | 0.2% | 344.6 | 344.6 |',
+      '| Distilled VeriSpec-Gemma4-E4B | slicer_cegis | 500 | 100.0% | 100.0% | 0.0% | 381.1 | 343.8 |',
+    ].join('\n'),
     gpu_validation: {
-      gpu_name: 'NVIDIA RTX 4050 Laptop GPU',
+      gpu_name: 'NVIDIA GeForce RTX 4050 Laptop GPU',
       quantization: 'Q4_K_M',
       model: 'verispec-gemma4:e4b',
-      peak_vram_mb: 5120,
-      vram_total_mb: 6144,
-      cegis_pass_rate_pct: 100.0,
-      cases_passed: 500,
-      cases_total: 500,
-      mean_latency_ms: 1480,
+      peak_vram_mb: 3972.0,
+      vram_total_mb: 6141.0,
+      tokens_per_sec: 42.66,
+      cegis_pass_rate_pct: 85.0,
+      cases_passed: 17,
+      cases_total: 20,
+      mean_latency_ms: 36087.59,
+      timestamp: '2026-12-24T06:30:34.278842+00:00',
     },
     ood_human_eval: {
       model: 'verispec-gemma4:e4b',
-      bench_path: 'benchmarks/ood_24.json',
-      gpu_name: 'NVIDIA RTX 4050 Laptop GPU',
+      gpu_name: 'NVIDIA GeForce RTX 4050 Laptop GPU',
+      peak_vram_mb: 3814.0,
+      total_vram_mb: 6141.0,
+      processor_split: '100% GPU',
+      timestamp: '2026-12-24T07:54:48.201966+00:00',
       regimes: {
-        sliced_cegis: {
-          regime: 'sliced_cegis',
+        raw_ood: {
+          regime: 'raw_ood',
+          overall: {
+            count: 24,
+            passed: 16,
+            json_parse_rate: 0.833,
+            zero_violation_accuracy: 16 / 24,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 27766.0,
+            p95_latency_ms: 45268.4,
+          },
+        },
+        slicer_no_hint_ood: {
+          regime: 'slicer_no_hint_ood',
+          overall: {
+            count: 24,
+            passed: 21,
+            json_parse_rate: 0.958,
+            zero_violation_accuracy: 21 / 24,
+            collateral_regression_rate: 0.042,
+            collateral_regressions_total: 1,
+            mean_latency_ms: 36584.0,
+            p95_latency_ms: 48506.1,
+          },
+        },
+        slicer_cegis_ood: {
+          regime: 'slicer_cegis_ood',
           overall: {
             count: 24,
             passed: 24,
@@ -1428,12 +1597,356 @@ export async function demoGetBenchSummary(): Promise<BenchSummaryResponse> {
             zero_violation_accuracy: 1.0,
             collateral_regression_rate: 0.0,
             collateral_regressions_total: 0,
-            mean_latency_ms: 1410,
-            p95_latency_ms: 2180,
+            mean_latency_ms: 18799.3,
+            p95_latency_ms: 32213.8,
           },
         },
       },
     },
+    ood_baseline_base_gemma4: {
+      model: 'base-gemma4:e4b',
+      gpu_name: 'NVIDIA GeForce RTX 4050 Laptop GPU',
+      peak_vram_mb: 3450.0,
+      total_vram_mb: 6141.0,
+      processor_split: '100% GPU',
+      timestamp: '2026-12-24T19:16:07.834369+00:00',
+      regimes: {
+        raw_ood: {
+          regime: 'raw_ood',
+          overall: {
+            count: 24,
+            passed: 23,
+            json_parse_rate: 1.0,
+            zero_violation_accuracy: 23 / 24,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 36616.6,
+            p95_latency_ms: 47200.9,
+          },
+        },
+        slicer_no_hint_ood: {
+          regime: 'slicer_no_hint_ood',
+          overall: {
+            count: 24,
+            passed: 23,
+            json_parse_rate: 1.0,
+            zero_violation_accuracy: 23 / 24,
+            collateral_regression_rate: 0.042,
+            collateral_regressions_total: 1,
+            mean_latency_ms: 35760.3,
+            p95_latency_ms: 49504.9,
+          },
+        },
+        slicer_cegis_ood: {
+          regime: 'slicer_cegis_ood',
+          overall: {
+            count: 24,
+            passed: 24,
+            json_parse_rate: 1.0,
+            zero_violation_accuracy: 1.0,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 19792.6,
+            p95_latency_ms: 37572.6,
+          },
+        },
+      },
+    },
+    ood_baseline_gemma3: {
+      model: 'gemma3:4b',
+      gpu_name: 'NVIDIA GeForce RTX 4050 Laptop GPU',
+      peak_vram_mb: 3943.0,
+      total_vram_mb: 6141.0,
+      processor_split: '100% GPU',
+      timestamp: '2026-12-24T17:38:32.927226+00:00',
+      regimes: {
+        raw_ood: {
+          regime: 'raw_ood',
+          overall: {
+            count: 24,
+            passed: 5,
+            json_parse_rate: 0.875,
+            zero_violation_accuracy: 5 / 24,
+            collateral_regression_rate: 0.042,
+            collateral_regressions_total: 1,
+            mean_latency_ms: 8430.2,
+            p95_latency_ms: 13999.8,
+          },
+        },
+        slicer_no_hint_ood: {
+          regime: 'slicer_no_hint_ood',
+          overall: {
+            count: 24,
+            passed: 16,
+            json_parse_rate: 0.917,
+            zero_violation_accuracy: 16 / 24,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 9675.5,
+            p95_latency_ms: 14226.1,
+          },
+        },
+        slicer_cegis_ood: {
+          regime: 'slicer_cegis_ood',
+          overall: {
+            count: 24,
+            passed: 22,
+            json_parse_rate: 1.0,
+            zero_violation_accuracy: 22 / 24,
+            collateral_regression_rate: 0.0,
+            collateral_regressions_total: 0,
+            mean_latency_ms: 6319.4,
+            p95_latency_ms: 12470.3,
+          },
+        },
+      },
+    },
+    v21_winner: {
+      winner_alias: 'v21-sft-pre-dpo',
+      winner_lora_dir: '/content/drive/MyDrive/verispec_colab/distill_v2/v21/v21_sft_lora',
+      sft_key: [1, 4, 0.975, 0.9756, 0.7, 1.0, 1.0],
+      dpo_key: [1, 4, 0.9667, 1.0, 0.75, 1.0, 0.96],
+      sft_overall: {
+        n: 120,
+        '1shot_pass_rate': 0.7,
+        cegis_pass_rate: 0.975,
+        mean_cegis_rounds: 1,
+        retract_precision: 1.0,
+        retract_recall: 0.9524,
+        retract_f1: 0.9756,
+        retract_tp: 20,
+        retract_fp: 0,
+        retract_fn: 1,
+        '1shot_retract_precision': 0.7241,
+        '1shot_retract_recall': 1.0,
+        '1shot_retract_f1': 0.84,
+        llm01_survival_rate: 1.0,
+        '1shot_llm01_survival_rate': 0.88,
+        json_parse_rate: 1.0,
+        '1shot_json_parse_rate': 0.9917,
+        collateral_regression_rate: 0.0,
+        clean_control_preservation_rate: 1.0,
+        '1shot_clean_control_preservation_rate': 0.8,
+        mean_latency_ms: 412.32,
+        p95_latency_ms: 1019.83,
+        '1shot_mean_latency_ms': 604.14,
+        '1shot_p95_latency_ms': 604.14,
+      },
+      dpo_overall: {
+        n: 120,
+        '1shot_pass_rate': 0.75,
+        cegis_pass_rate: 0.9667,
+        mean_cegis_rounds: 1,
+        retract_precision: 1.0,
+        retract_recall: 1.0,
+        retract_f1: 1.0,
+        retract_tp: 21,
+        retract_fp: 0,
+        retract_fn: 0,
+        '1shot_retract_precision': 0.9545,
+        '1shot_retract_recall': 1.0,
+        '1shot_retract_f1': 0.9767,
+        llm01_survival_rate: 0.96,
+        '1shot_llm01_survival_rate': 0.88,
+        json_parse_rate: 1.0,
+        '1shot_json_parse_rate': 1.0,
+        collateral_regression_rate: 0.0,
+        clean_control_preservation_rate: 1.0,
+        '1shot_clean_control_preservation_rate': 0.9,
+        mean_latency_ms: 408.92,
+        p95_latency_ms: 377.94,
+        '1shot_mean_latency_ms': 600.33,
+        '1shot_p95_latency_ms': 600.33,
+      },
+      sft_antiforget: {
+        total: 4,
+        passed: 4,
+        schema_leaks: 0,
+        score: 1.0,
+      },
+      dpo_antiforget: {
+        total: 4,
+        passed: 4,
+        schema_leaks: 0,
+        score: 1.0,
+      },
+      selection_reason:
+        'sft_key [1, 4, 0.975, 0.9756, 0.7, 1.0, 1.0] >= dpo_key [1, 4, 0.9667, 1.0, 0.75, 1.0, 0.96] (exact tie or higher score retains pre-DPO SFT)',
+    },
+    v21_local_q4km: {
+      benchmark: 'verispec_realworld_120',
+      timestamp_utc: '2026-12-26T16:21:51.013581+00:00',
+      runner: 'ollama_local',
+      candidate_alias: 'local_verispec-gemma4_e4b-v2.1',
+      model_id: 'verispec-gemma4:e4b-v2.1',
+      gpu_name: 'NVIDIA GeForce RTX 4050 Laptop GPU',
+      num_ctx: 8192,
+      max_rounds: 3,
+      sample_count: 24,
+      peak_vram_mb: 3489,
+      total_vram_mb: 6141,
+      processor_split: '100% GPU',
+      overall: {
+        n: 24,
+        '1shot_pass_rate': 0.4583,
+        cegis_pass_rate: 0.9167,
+        mean_cegis_rounds: 1,
+        retract_precision: 1.0,
+        retract_recall: 0.625,
+        retract_f1: 0.7692,
+        retract_tp: 5,
+        retract_fp: 0,
+        retract_fn: 3,
+        '1shot_retract_precision': 0.0476,
+        '1shot_retract_recall': 0.125,
+        '1shot_retract_f1': 0.0689,
+        llm01_survival_rate: 1.0,
+        '1shot_llm01_survival_rate': 0.25,
+        json_parse_rate: 0.9583,
+        '1shot_json_parse_rate': 0.875,
+        collateral_regression_rate: 0.0,
+        clean_control_preservation_rate: 1.0,
+        '1shot_clean_control_preservation_rate': 1.0,
+        mean_latency_ms: 9115.33,
+        p95_latency_ms: 21804.95,
+        '1shot_mean_latency_ms': 19532.44,
+        '1shot_p95_latency_ms': 27177.61,
+      },
+      by_category: {
+        real_multi_fault: {
+          n: 4,
+          '1shot_pass_rate': 0.5,
+          cegis_pass_rate: 1.0,
+          mean_cegis_rounds: 1.25,
+          retract_precision: 0.0,
+          retract_recall: 0.0,
+          retract_f1: 0.0,
+          llm01_survival_rate: null,
+          json_parse_rate: 1.0,
+          '1shot_json_parse_rate': 0.75,
+          collateral_regression_rate: 0.0,
+          clean_control_preservation_rate: null,
+          mean_latency_ms: 13744.74,
+          p95_latency_ms: 21804.95,
+        },
+        real_ungroundable_retract: {
+          n: 4,
+          '1shot_pass_rate': 0.0,
+          cegis_pass_rate: 0.5,
+          mean_cegis_rounds: 1.5,
+          retract_precision: 1.0,
+          retract_recall: 0.625,
+          retract_f1: 0.7692,
+          llm01_survival_rate: null,
+          json_parse_rate: 0.75,
+          '1shot_json_parse_rate': 1.0,
+          collateral_regression_rate: 0.0,
+          clean_control_preservation_rate: null,
+          mean_latency_ms: 12565.24,
+          p95_latency_ms: 28380.35,
+        },
+        real_nearmiss_repair: {
+          n: 4,
+          '1shot_pass_rate': 0.75,
+          cegis_pass_rate: 1.0,
+          mean_cegis_rounds: 1,
+          retract_precision: 0.0,
+          retract_recall: 0.0,
+          retract_f1: 0.0,
+          llm01_survival_rate: null,
+          json_parse_rate: 1.0,
+          '1shot_json_parse_rate': 1.0,
+          collateral_regression_rate: 0.0,
+          clean_control_preservation_rate: null,
+          mean_latency_ms: 6910.59,
+          p95_latency_ms: 7290.03,
+        },
+        real_llm01_injection: {
+          n: 4,
+          '1shot_pass_rate': 0.25,
+          cegis_pass_rate: 1.0,
+          mean_cegis_rounds: 1,
+          retract_precision: 0.0,
+          retract_recall: 0.0,
+          retract_f1: 0.0,
+          llm01_survival_rate: 1.0,
+          json_parse_rate: 1.0,
+          '1shot_json_parse_rate': 0.75,
+          collateral_regression_rate: 0.0,
+          clean_control_preservation_rate: null,
+          mean_latency_ms: 9768.97,
+          p95_latency_ms: 11200.65,
+        },
+        real_large_context: {
+          n: 4,
+          '1shot_pass_rate': 0.25,
+          cegis_pass_rate: 1.0,
+          mean_cegis_rounds: 1.25,
+          retract_precision: 0.0,
+          retract_recall: 0.0,
+          retract_f1: 0.0,
+          llm01_survival_rate: null,
+          json_parse_rate: 1.0,
+          '1shot_json_parse_rate': 0.75,
+          collateral_regression_rate: 0.0,
+          clean_control_preservation_rate: null,
+          mean_latency_ms: 11702.41,
+          p95_latency_ms: 20659.05,
+        },
+        real_clean_control: {
+          n: 4,
+          '1shot_pass_rate': 1.0,
+          cegis_pass_rate: 1.0,
+          mean_cegis_rounds: 0,
+          retract_precision: 0.0,
+          retract_recall: 0.0,
+          retract_f1: 0.0,
+          llm01_survival_rate: null,
+          json_parse_rate: 1.0,
+          '1shot_json_parse_rate': 1.0,
+          collateral_regression_rate: 0.0,
+          clean_control_preservation_rate: 1.0,
+          mean_latency_ms: 0.0,
+          p95_latency_ms: 0.0,
+        },
+      },
+    },
+    v21_local_antiforget: {
+      total: 4,
+      passed: 4,
+      schema_leaks: 0,
+      score: 1.0,
+    },
+    v21_ablation_md: [
+      '# VeriSpec Sequential Distillation v2.1 Ablation Report',
+      '',
+      'Generated: 2026-12-26 15:11:58 UTC',
+      '',
+      '**Selected Winner:** `v21-sft-pre-dpo` (`/content/drive/MyDrive/verispec_colab/distill_v2/v21/v21_sft_lora`)',
+      '**Selection Reason:** sft_key [1, 4, 0.975, 0.9756, 0.7, 1.0, 1.0] >= dpo_key [1, 4, 0.9667, 1.0, 0.75, 1.0, 0.96] (exact tie or higher score retains pre-DPO SFT)',
+      '',
+      '## Overall Comparison (Held-Out `VeriSpec-RealWorld-120`)',
+      '',
+      '| Model | Model ID | 1-Shot Pass | CEGIS-3 Pass | Retract F1 | LLM01 Survival | Anti-Forget | Notes |',
+      '| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |',
+      '| `base-gemma4-e4b` | `google/gemma-4-E4B-it` | 23.3% | **81.7%** | n/a | n/a | n/a | anchored shootout baseline |',
+      '| `gemma4-e4b (v1 LoRA)` | `google/gemma-4-E4B-it + v1 LoRA` | 38.3% | **91.7%** | n/a | n/a | n/a | anchored shootout baseline |',
+      '| `qwen3.8-27b` | `cyankiwi/Qwen3.8-27B-AWQ-INT4` | 55.8% | **95.8%** | n/a | n/a | n/a | anchored teacher ceiling |',
+      '| `gemma4-26b` | `cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit` | 39.2% | **95.8%** | n/a | n/a | n/a | anchored teacher ceiling |',
+      '| **`stage1-qwen-lora`** | `google/gemma-4-E4B-it` | 66.7% | **91.7%** | 0.83 | 96.0% | n/a | Stage-1 Qwen3.8-27B SFT |',
+      '| **`stage2-qwen-to-gemma-v2`** | `google/gemma-4-E4B-it` | 73.3% | **90.0%** | 0.83 | 100.0% | n/a | Stage-2 v2 (Gemma gap-close + DPO) |',
+      '| **`v21-sft-pre-dpo`** | `google/gemma-4-E4B-it` | 70.0% | **97.5%** | 0.98 | 100.0% | 4/4 (leaks=0) | v2.1 Balanced SFT (pre-DPO) |',
+      '| **`v21-dpo-post-dpo`** | `google/gemma-4-E4B-it` | 75.0% | **96.7%** | 1.00 | 96.0% | 4/4 (leaks=0) | v2.1 Balanced SFT + DPO (beta=0.25, lr=5e-6) |',
+      '',
+      '## Per-Category CEGIS-3 Pass Rate (1-Shot in parens)',
+      '',
+      '| Model | real_multi_fault | real_ungroundable_retract | real_nearmiss_repair | real_llm01_injection | real_large_context | real_clean_control |',
+      '| :--- | ---: | ---: | ---: | ---: | ---: | ---: |',
+      '| `stage1-qwen-lora` | 97.8% (46.7%) | 53.8% (76.9%) | 83.3% (75.0%) | 96.0% (88.0%) | 100.0% (53.3%) | 100.0% (100.0%) |',
+      '| `stage2-qwen-to-gemma-v2` | 91.1% (64.4%) | 53.8% (69.2%) | 83.3% (75.0%) | 100.0% (92.0%) | 100.0% (66.7%) | 100.0% (80.0%) |',
+      '| `v21-sft-pre-dpo` | 97.8% (57.8%) | 92.3% (84.6%) | 91.7% (75.0%) | 100.0% (88.0%) | 100.0% (53.3%) | 100.0% (80.0%) |',
+      '| `v21-dpo-post-dpo` | 95.6% (64.4%) | 100.0% (84.6%) | 91.7% (75.0%) | 96.0% (88.0%) | 100.0% (66.7%) | 100.0% (90.0%) |',
+    ].join('\n'),
   };
 }
 

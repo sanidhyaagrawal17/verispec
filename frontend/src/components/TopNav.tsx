@@ -80,6 +80,8 @@ export function TopNav({
 
   const headerRef = useRef<HTMLElement | null>(null);
   const headerInnerRef = useRef<HTMLDivElement | null>(null);
+  const leftClusterRef = useRef<HTMLDivElement | null>(null);
+  const rightClusterRef = useRef<HTMLDivElement | null>(null);
   const navMenuRef = useRef<HTMLUListElement | null>(null);
   const userPopoverRef = useRef<HTMLDivElement | null>(null);
 
@@ -161,7 +163,21 @@ export function TopNav({
     headerEl.classList.add('is-measuring', 'is-wide');
     menuEl.removeAttribute('popover');
 
-    const fits = innerEl.scrollWidth <= innerEl.clientWidth + 1;
+    const leftEl = leftClusterRef.current;
+    const rightEl = rightClusterRef.current;
+    const innerStyle = window.getComputedStyle(innerEl);
+    const padX =
+      (Number.parseFloat(innerStyle.paddingLeft) || 0) +
+      (Number.parseFloat(innerStyle.paddingRight) || 0);
+    const availableWidth = Math.max(0, innerEl.clientWidth - padX);
+    const safeGap = 20;
+    const requiredWidth =
+      leftEl && rightEl
+        ? leftEl.getBoundingClientRect().width + rightEl.getBoundingClientRect().width + safeGap
+        : innerEl.scrollWidth;
+
+    const fits =
+      requiredWidth <= availableWidth + 1 && innerEl.scrollWidth <= innerEl.clientWidth + 1;
 
     if (fits) {
       headerEl.classList.add('is-wide');
@@ -200,18 +216,35 @@ export function TopNav({
   useEffect(() => {
     const headerEl = headerRef.current;
     const menuEl = navMenuRef.current;
-    if (!headerEl || !menuEl || typeof ResizeObserver === 'undefined') return;
+    const leftEl = leftClusterRef.current;
+    const rightEl = rightClusterRef.current;
+    if (!headerEl || !menuEl) return;
 
-    const observer = new ResizeObserver((entries) => {
-      const fromMenu = entries.some((entry) => entry.target === menuEl);
-      measureHeader(fromMenu);
-    });
+    const onWindowResize = () => measureHeader(true);
+    window.addEventListener('resize', onWindowResize);
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => measureHeader(true));
+    }
 
-    observer.observe(headerEl);
-    observer.observe(menuEl);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver((entries) => {
+        const force = entries.some(
+          (entry) =>
+            entry.target === menuEl || entry.target === leftEl || entry.target === rightEl,
+        );
+        measureHeader(force);
+      });
+
+      observer.observe(headerEl);
+      observer.observe(menuEl);
+      if (leftEl) observer.observe(leftEl);
+      if (rightEl) observer.observe(rightEl);
+    }
 
     return () => {
-      observer.disconnect();
+      window.removeEventListener('resize', onWindowResize);
+      observer?.disconnect();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
   }, [measureHeader]);
@@ -230,7 +263,10 @@ export function TopNav({
     >
       <div ref={headerInnerRef} className="vs-header-inner">
         {/* Left: Brand + single adaptive <nav> */}
-        <div className="flex h-full shrink-0 items-center gap-4 whitespace-nowrap sm:gap-5">
+        <div
+          ref={leftClusterRef}
+          className="flex h-full shrink-0 items-center gap-4 whitespace-nowrap sm:gap-5"
+        >
           <button
             type="button"
             onClick={() => onNavigate('/review')}
@@ -361,7 +397,10 @@ export function TopNav({
         </div>
 
         {/* Right: Progressive-priority actions & utilities */}
-        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2">
+        <div
+          ref={rightClusterRef}
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap sm:gap-2"
+        >
           <button
             type="button"
             onClick={onOpenCommandPalette}

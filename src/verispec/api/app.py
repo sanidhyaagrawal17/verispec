@@ -2924,6 +2924,10 @@ def create_app(
             path = rdir / filename
             return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
 
+        def _load_text(filename: str) -> str | None:
+            path = rdir / filename
+            return path.read_text(encoding="utf-8") if path.is_file() else None
+
         colab_table_path = rdir / "colab_eval_table.md"
         colab_eval_table_md = (
             colab_table_path.read_text(encoding="utf-8")
@@ -2939,6 +2943,10 @@ def create_app(
             "blindspot_audit": _load_json("blindspot_audit.json"),
             "ood_baseline_base_gemma4": _load_json("ood_baseline_base_gemma4_e4b_ctx8192.json"),
             "ood_baseline_gemma3": _load_json("ood_baseline_gemma3_4b.json"),
+            "v21_winner": _load_json("v21/v21_winner.json"),
+            "v21_local_q4km": _load_json("v21/eval_v21_sft_local_q4km_n24.json"),
+            "v21_local_antiforget": _load_json("v21/antiforget_v21_sft_local_q4km.json"),
+            "v21_ablation_md": _load_text("v21/distill_v21_ablation_report.md"),
         }
 
     @api.get("/api/v1/rules")

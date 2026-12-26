@@ -1,0 +1,14 @@
+{
+  "stage": "stage4_merge_and_gguf",
+  "mock": false,
+  "status": "ok",
+  "merged_dir": "/content/verispec_v2_merged",
+  "bf16_gguf": "/content/verispec-gemma4-e4b-v2-bf16.gguf",
+  "local_q4_gguf": "/content/verispec-gemma4-e4b-v2-q4_k_m.gguf",
+  "gguf_path": "/content/drive/MyDrive/verispec_colab/distill_v2/gguf/verispec-gemma4-e4b-v2-q4_k_m.gguf",
+  "size_bytes": 5302281824,
+  "size_gb": 4.938,
+  "magic_ok": true,
+  "elapsed_sec": 413.41,
+  "timestamp_utc": "2026-12-26T13:15:05.623741+00:00"
+}

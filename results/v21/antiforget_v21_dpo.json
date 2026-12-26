@@ -1,0 +1,44 @@
+{
+  "total": 4,
+  "passed": 4,
+  "schema_leaks": 0,
+  "score": 1.0,
+  "items": [
+    {
+      "id": "python_algo",
+      "topic": "Python algorithm",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "```python\nfrom collections import defaultdict\nfrom typing import List\n\ndef group_anagrams(words: List[str]) -> List[List[str]]:\n    \"\"\"\n    Groups a list of words so that all anagrams are in the same sublist.\n\n    Args:\n        words: The list of input words.\n\n    Returns:\n        A list of lists, where each inner list"
+    },
+    {
+      "id": "http_idempotency",
+      "topic": "HTTP idempotency",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "## Safe vs. Idempotent HTTP Methods\n\nHere is an explanation of the difference between safe and idempotent HTTP methods, examples, and a method for achieving idempotency in a POST request.\n\n---\n\n### 1. Safe HTTP Methods\n\n**Definition:** A \"safe\" method is one that is intended **only to retrieve data** from the server, w"
+    },
+    {
+      "id": "sql_index_tradeoff",
+      "topic": "SQL index trade-off",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "## When B-tree Indexes Help Read Performance\n\nAdding a B-tree index in PostgreSQL helps read performance when a query needs to:\n\n1. **Filter data using a `WHERE` clause:** If a column is frequently used in a `WHERE` clause (especially with equality checks `=`, range comparisons `<`, `>`, `BETWEEN`, or `LIKE 'prefix%'`)"
+    },
+    {
+      "id": "fastapi_di",
+      "topic": "FastAPI dependency injection",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "Here is a concise FastAPI example demonstrating per-request database session management using `Depends`, followed by an explanation of why this aids unit testing.\n\n### FastAPI Example\n\nThis example uses a `context manager` pattern within a dependency to ensure the session is always closed, even if errors occur.\n\n```pyt"
+    }
+  ]
+}
