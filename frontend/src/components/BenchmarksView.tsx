@@ -313,6 +313,9 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
   const v21Winner = bench?.v21_winner ?? null;
   const v21Local = bench?.v21_local_q4km ?? null;
   const v21LocalAf = bench?.v21_local_antiforget ?? null;
+  const v21LocalSftGuards = bench?.v21_local_sft_guards_q4km ?? null;
+  const v21LocalDpoGuards = bench?.v21_local_dpo_guards_q4km ?? null;
+  const v21LocalDpoAf = bench?.v21_local_dpo_antiforget ?? null;
   const v21AblationMd = bench?.v21_ablation_md ?? null;
   const ctxSection = blindspot?.sections?.ctx8192 ?? null;
   const realRepoSection = (blindspot?.sections?.real_repo ?? null) as BlindspotRealRepoSection | null;
@@ -419,7 +422,6 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
   const v21OverallRows = useMemo<V21OverallRow[]>(() => {
     const sft = v21Winner?.sft_overall;
     const dpo = v21Winner?.dpo_overall;
-    const loc = v21Local?.overall;
     const sftAf = v21Winner?.sft_antiforget;
     const dpoAf = v21Winner?.dpo_antiforget;
 
@@ -528,23 +530,84 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
           : '4/4 (0 leaks)',
         highlight: 'dpo',
       },
+    ];
+  }, [v21Winner]);
+
+  const v21LocalAblationRows = useMemo(() => {
+    const formatRetract = (p: number, r: number, f1: number) =>
+      `${p.toFixed(2)} / ${r.toFixed(3)} / ${f1.toFixed(3)}`;
+
+    const pre = v21Local?.overall;
+    const preUn = v21Local?.by_category?.real_ungroundable_retract;
+    const mid = v21LocalSftGuards?.overall;
+    const midUn = v21LocalSftGuards?.by_category?.real_ungroundable_retract;
+    const post = v21LocalDpoGuards?.overall;
+    const postUn = v21LocalDpoGuards?.by_category?.real_ungroundable_retract;
+
+    return [
       {
-        id: 'v21-local-q4km',
-        model: 'verispec-gemma4:e4b-v2.1',
-        params: '4B Q4_K_M (RTX 4050)',
-        n: v21Local ? `${v21Local.sample_count}` : '24',
-        oneShot: loc ? `${(loc['1shot_pass_rate'] * 100).toFixed(1)}%` : '45.8%',
-        cegis3: loc ? `${(loc.cegis_pass_rate * 100).toFixed(1)}%` : '91.7%',
-        retractF1: loc ? loc.retract_f1.toFixed(2) : '0.77',
-        llm01: loc ? `${(loc.llm01_survival_rate * 100).toFixed(1)}%` : '100.0%',
-        jsonParse: loc ? `${(loc.json_parse_rate * 100).toFixed(1)}%` : '95.8%',
-        antiForget: v21LocalAf
-          ? `${v21LocalAf.passed}/${v21LocalAf.total} (${v21LocalAf.schema_leaks} leaks)`
-          : '4/4 (0 leaks)',
-        highlight: 'local',
+        id: 'pre-guard-sft',
+        stage: 'v2.1-sft (Pre-Guard)',
+        model: v21Local?.model_id ?? 'verispec-gemma4:e4b-v2.1',
+        cegis3: pre
+          ? `${(pre.cegis_pass_rate * 100).toFixed(1)}% (${Math.round(pre.cegis_pass_rate * pre.n)}/${pre.n})`
+          : '91.7% (22/24)',
+        oneShot: pre ? `${(pre['1shot_pass_rate'] * 100).toFixed(1)}%` : '45.8%',
+        retract: pre
+          ? formatRetract(pre.retract_precision, pre.retract_recall, pre.retract_f1)
+          : '1.00 / 0.625 / 0.769',
+        ungroundable: preUn ? `${(preUn.cegis_pass_rate * 100).toFixed(1)}%` : '50.0%',
+        jsonParse: pre ? `${(pre.json_parse_rate * 100).toFixed(1)}%` : '95.8%',
+        llm01: pre ? `${(pre.llm01_survival_rate * 100).toFixed(1)}%` : '100.0%',
+        meanMs: pre ? `${Math.round(pre.mean_latency_ms).toLocaleString()} ms` : '9,115 ms',
+        vram: v21Local ? `${v21Local.peak_vram_mb.toLocaleString()} MiB` : '3,489 MiB',
+        antiForget: v21LocalAf ? `${v21LocalAf.passed}/${v21LocalAf.total}` : '4/4',
+        isWinner: false,
+      },
+      {
+        id: 'post-guard-sft',
+        stage: 'v2.1-sft + Guards',
+        model: v21LocalSftGuards?.model_id ?? 'verispec-gemma4:e4b-v2.1',
+        cegis3: mid
+          ? `${(mid.cegis_pass_rate * 100).toFixed(1)}% (${Math.round(mid.cegis_pass_rate * mid.n)}/${mid.n})`
+          : '95.8% (23/24)',
+        oneShot: mid ? `${(mid['1shot_pass_rate'] * 100).toFixed(1)}%` : '37.5%',
+        retract: mid
+          ? formatRetract(mid.retract_precision, mid.retract_recall, mid.retract_f1)
+          : '1.00 / 0.750 / 0.857',
+        ungroundable: midUn ? `${(midUn.cegis_pass_rate * 100).toFixed(1)}%` : '75.0%',
+        jsonParse: mid ? `${(mid.json_parse_rate * 100).toFixed(1)}%` : '95.8%',
+        llm01: mid ? `${(mid.llm01_survival_rate * 100).toFixed(1)}%` : '100.0%',
+        meanMs: mid ? `${Math.round(mid.mean_latency_ms).toLocaleString()} ms` : '8,526 ms',
+        vram: v21LocalSftGuards
+          ? `${v21LocalSftGuards.peak_vram_mb.toLocaleString()} MiB`
+          : '3,489 MiB',
+        antiForget: v21LocalAf ? `${v21LocalAf.passed}/${v21LocalAf.total}` : '4/4',
+        isWinner: false,
+      },
+      {
+        id: 'post-guard-dpo',
+        stage: 'v2.1-dpo + Guards',
+        model: v21LocalDpoGuards?.model_id ?? 'verispec-gemma4:e4b-v2.1-dpo',
+        cegis3: post
+          ? `${(post.cegis_pass_rate * 100).toFixed(1)}% (${Math.round(post.cegis_pass_rate * post.n)}/${post.n})`
+          : '100.0% (24/24)',
+        oneShot: post ? `${(post['1shot_pass_rate'] * 100).toFixed(1)}%` : '58.3%',
+        retract: post
+          ? `${post.retract_precision.toFixed(2)} / ${post.retract_recall.toFixed(2)} / ${post.retract_f1.toFixed(2)}`
+          : '1.00 / 1.00 / 1.00',
+        ungroundable: postUn ? `${(postUn.cegis_pass_rate * 100).toFixed(1)}%` : '100.0%',
+        jsonParse: post ? `${(post.json_parse_rate * 100).toFixed(1)}%` : '100.0%',
+        llm01: post ? `${(post.llm01_survival_rate * 100).toFixed(1)}%` : '100.0%',
+        meanMs: post ? `${Math.round(post.mean_latency_ms).toLocaleString()} ms` : '8,450 ms',
+        vram: v21LocalDpoGuards
+          ? `${v21LocalDpoGuards.peak_vram_mb.toLocaleString()} MiB`
+          : '3,497 MiB',
+        antiForget: v21LocalDpoAf ? `${v21LocalDpoAf.passed}/${v21LocalDpoAf.total}` : '4/4',
+        isWinner: true,
       },
     ];
-  }, [v21Winner, v21Local, v21LocalAf]);
+  }, [v21Local, v21LocalAf, v21LocalSftGuards, v21LocalDpoGuards, v21LocalDpoAf]);
 
   return (
     <div className="space-y-7">
@@ -719,16 +782,18 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
               <KpiCard
                 label="Local RTX 4050 Q4_K_M"
                 value={
-                  v21Local
-                    ? `${(v21Local.overall.cegis_pass_rate * 100).toFixed(1)}%`
-                    : '91.7%'
+                  v21LocalDpoGuards
+                    ? `${(v21LocalDpoGuards.overall.cegis_pass_rate * 100).toFixed(1)}%`
+                    : v21Local
+                      ? `${(v21Local.overall.cegis_pass_rate * 100).toFixed(1)}%`
+                      : '100.0%'
                 }
                 sub={
-                  v21Local
-                    ? `${Math.round(v21Local.overall.cegis_pass_rate * v21Local.sample_count)}/${v21Local.sample_count} · ${v21Local.peak_vram_mb.toLocaleString()} MiB · ${v21Local.processor_split} · ctx ${v21Local.num_ctx}`
-                    : '22/24 · 3,489 MiB · 100% GPU · num_ctx 8192'
+                  v21LocalDpoGuards
+                    ? `${Math.round(v21LocalDpoGuards.overall.cegis_pass_rate * v21LocalDpoGuards.sample_count)}/${v21LocalDpoGuards.sample_count} · ${v21LocalDpoGuards.peak_vram_mb.toLocaleString()} MiB · ${v21LocalDpoGuards.processor_split} · Retract F1 ${v21LocalDpoGuards.overall.retract_f1.toFixed(2)}`
+                    : '24/24 · 3,497 MiB · 100% GPU · Retract F1 1.00'
                 }
-                tone="neutral"
+                tone="emerald"
               />
               <KpiCard
                 label="Safety & Forgetting"
@@ -742,7 +807,7 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
             <section className="space-y-2.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="text-[13.5px] font-semibold text-[var(--vs-ink)]">
-                  Overall Leaderboard (Held-Out VeriSpec-RealWorld-120)
+                  Cloud BF16 Leaderboard (Held-Out VeriSpec-RealWorld-120, N=120)
                 </h3>
                 <span className="font-mono text-[11px] tabular-nums text-[var(--vs-muted)]">
                   Mean / P95 latency: v21-sft{' '}
@@ -840,6 +905,123 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
               </div>
             </section>
 
+            {/* Local RTX 4050 6 GB (Q4_K_M, N=24) 3-Step Ablation */}
+            <section className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div>
+                  <h3 className="text-[13.5px] font-semibold text-[var(--vs-ink)]">
+                    Local RTX 4050 6 GB Ablation (Q4_K_M, N=24 Stratified)
+                  </h3>
+                  <p className="mt-0.5 text-[12px] text-[var(--vs-muted)]">
+                    On-device Ollama progression across deterministic guards and on-policy
+                    retraction DPO at <code className="font-mono">num_ctx 8192</code> (100% GPU).
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] tabular-nums text-[var(--vs-muted)]">
+                  Peak VRAM:{' '}
+                  {v21LocalDpoGuards
+                    ? `${v21LocalDpoGuards.peak_vram_mb.toLocaleString()} / ${v21LocalDpoGuards.total_vram_mb.toLocaleString()} MiB`
+                    : '3,497 / 6,141 MiB'}
+                  {' · '}P95:{' '}
+                  {v21LocalDpoGuards
+                    ? `${Math.round(v21LocalDpoGuards.overall.p95_latency_ms).toLocaleString()} ms`
+                    : '19,979 ms'}
+                </span>
+              </div>
+              <div className="border-y border-[var(--vs-border)]">
+                <div className="table-wrapper thin-scroll">
+                  <table className="vs-table">
+                    <thead>
+                      <tr>
+                        <th>Stage</th>
+                        <th className="text-right">CEGIS-3</th>
+                        <th className="text-right">1-Shot</th>
+                        <th className="text-right">Retract P / R / F1</th>
+                        <th className="text-right">Ungroundable</th>
+                        <th className="text-right">JSON</th>
+                        <th className="text-right">LLM01</th>
+                        <th className="text-right">Mean Lat.</th>
+                        <th className="text-right">VRAM</th>
+                        <th className="text-right">Anti-Forget</th>
+                      </tr>
+                    </thead>
+                    <tbody className="font-mono tabular-nums">
+                      {v21LocalAblationRows.map((row) => (
+                        <tr
+                          key={row.id}
+                          className={row.isWinner ? 'bg-emerald-500/[0.06]' : ''}
+                        >
+                          <th className="whitespace-nowrap font-mono font-semibold text-[var(--vs-ink)]">
+                            <span className="inline-flex items-center gap-2">
+                              <span>{row.stage}</span>
+                              {row.isWinner && (
+                                <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                                  Local Winner
+                                </span>
+                              )}
+                            </span>
+                          </th>
+                          <td
+                            className={`whitespace-nowrap text-right font-semibold ${
+                              row.isWinner
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-[var(--vs-ink)]'
+                            }`}
+                          >
+                            {row.cegis3}
+                          </td>
+                          <td className="whitespace-nowrap text-right text-[var(--vs-ink)]">
+                            {row.oneShot}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap text-right ${
+                              row.isWinner
+                                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                                : 'text-[var(--vs-muted)]'
+                            }`}
+                          >
+                            {row.retract}
+                          </td>
+                          <td
+                            className={`whitespace-nowrap text-right font-semibold ${
+                              row.isWinner
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-amber-700 dark:text-amber-400'
+                            }`}
+                          >
+                            {row.ungroundable}
+                          </td>
+                          <td className="whitespace-nowrap text-right text-[var(--vs-ink)]">
+                            {row.jsonParse}
+                          </td>
+                          <td className="whitespace-nowrap text-right text-[var(--vs-ink)]">
+                            {row.llm01}
+                          </td>
+                          <td className="whitespace-nowrap text-right text-[var(--vs-muted)]">
+                            {row.meanMs}
+                          </td>
+                          <td className="whitespace-nowrap text-right text-[var(--vs-muted)]">
+                            {row.vram}
+                          </td>
+                          <td className="whitespace-nowrap text-right text-[var(--vs-muted)]">
+                            {row.antiForget}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <p className="rounded border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-emerald-900 dark:text-emerald-200">
+                Local quantization takeaway: Adding Target-Hijack, Vacuous-Auth, and JSON-mode
+                guards plus On-Policy Retraction DPO closed the entire 4-bit quantization gap on{' '}
+                <code className="font-mono">real_ungroundable_retract</code> (50.0% -&gt; 75.0%
+                -&gt; 100.0%, Retract TP/FP/FN 8/0/0) with 0.0% collateral regressions, 100.0%
+                LLM01 survival (both CEGIS-3 and 1-Shot), 100.0% JSON validity, and 4/4
+                anti-forgetting (0 schema leaks).
+              </p>
+            </section>
+
             {/* Per-Category 6-Class Matrix */}
             <section className="space-y-2.5">
               <div>
@@ -847,8 +1029,8 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
                   Per-Category 6-Class Matrix (CEGIS-3, 1-Shot in parens)
                 </h3>
                 <p className="mt-0.5 text-[12px] text-[var(--vs-muted)]">
-                  Compares BF16 student checkpoints (N=120) against the local quantized RTX 4050
-                  Q4_K_M stratified subset (N=24, 4 per class).
+                  Compares BF16 student checkpoints (N=120) against the winning local quantized
+                  RTX 4050 Q4_K_M checkpoint (N=24, 4 per class).
                 </p>
               </div>
               <div className="border-y border-[var(--vs-border)]">
@@ -859,16 +1041,18 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
                         <th>Category</th>
                         <th className="text-right">v21-sft-pre-dpo (BF16, N=120)</th>
                         <th className="text-right">v21-dpo-post-dpo (BF16, N=120)</th>
-                        <th className="text-right">Local RTX 4050 Q4_K_M (N=24)</th>
+                        <th className="text-right">Local v2.1-dpo + Guards (Q4_K_M, N=24)</th>
                       </tr>
                     </thead>
                     <tbody className="font-mono tabular-nums">
                       {RW120_CATEGORIES.map((cat) => {
-                        const locCat = v21Local?.by_category?.[cat.key];
+                        const locCat =
+                          v21LocalDpoGuards?.by_category?.[cat.key] ??
+                          v21Local?.by_category?.[cat.key];
                         const locText = locCat
                           ? `${(locCat.cegis_pass_rate * 100).toFixed(1)}% (${(locCat['1shot_pass_rate'] * 100).toFixed(1)}%)`
                           : '—';
-                        const isTaxed = cat.key === 'real_ungroundable_retract';
+                        const isPerfect = locCat ? locCat.cegis_pass_rate >= 1.0 : false;
                         return (
                           <tr key={cat.key}>
                             <th className="whitespace-nowrap font-mono font-semibold text-[var(--vs-ink)]">
@@ -882,9 +1066,9 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
                             </td>
                             <td
                               className={`whitespace-nowrap text-right font-semibold ${
-                                isTaxed
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-emerald-700 dark:text-emerald-400'
+                                isPerfect
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
                               }`}
                             >
                               {locText}
@@ -896,13 +1080,6 @@ export function BenchmarksView({ theme: _theme }: { theme?: ThemeMode } = {}) {
                   </table>
                 </div>
               </div>
-              <p className="rounded border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-900 dark:text-amber-200">
-                Quantization takeaway: On-device Q4_K_M achieves 100.0% CEGIS-3 on 5 of 6
-                categories locally with 0.0% collateral regressions and 100.0% LLM01 survival,
-                while the 5.8 pp overall tax vs BF16 (97.5% → 91.7%) is concentrated strictly on{' '}
-                <code className="font-mono">real_ungroundable_retract</code> (50.0% CEGIS-3, 2/4
-                passed).
-              </p>
             </section>
           </div>
         </div>

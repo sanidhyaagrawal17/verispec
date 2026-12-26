@@ -5,7 +5,7 @@
 # Replace the FROM path below with your exported Q4_K_M GGUF file path
 # (or an already-pulled base tag for smoke testing).
 
-FROM ./models/verispec-gemma4-e4b-v2.1-q4_k_m.gguf
+FROM ./models/verispec-gemma4-e4b-v2.1-dpo-q4_k_m.gguf
 
 TEMPLATE {{ .Prompt }}
 RENDERER gemma4

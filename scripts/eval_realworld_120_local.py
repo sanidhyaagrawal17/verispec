@@ -60,11 +60,13 @@ class OllamaChatClient(BaseLLMClient):
         model: str,
         num_ctx: int = 8192,
         timeout: float = 180.0,
+        use_json_format: bool = True,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.num_ctx = num_ctx
         self.timeout = timeout
+        self.use_json_format = use_json_format
         self.last_raw: str = ""
         self.last_latency_ms: float = 0.0
         self.total_latency_ms: float = 0.0
@@ -82,7 +84,13 @@ class OllamaChatClient(BaseLLMClient):
             url = url[:-3]
         return f"{url}/api/chat"
 
-    def chat_raw(self, system_prompt: str, user_prompt: str) -> tuple[str, float]:
+    def chat_raw(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        json_mode: bool = False,
+    ) -> tuple[str, float]:
         payload: dict[str, Any] = {
             "model": self.model,
             "stream": False,
@@ -97,6 +105,8 @@ class OllamaChatClient(BaseLLMClient):
                 "num_predict": 2048,
             },
         }
+        if json_mode and self.use_json_format:
+            payload["format"] = "json"
         t0 = time.perf_counter()
         with httpx.Client(timeout=self.timeout) as http:
             resp = http.post(self._chat_url(), json=payload)
@@ -115,7 +125,7 @@ class OllamaChatClient(BaseLLMClient):
         user_prompt: str,
         schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        raw_content, _ = self.chat_raw(system_prompt, user_prompt)
+        raw_content, _ = self.chat_raw(system_prompt, user_prompt, json_mode=True)
         parsed = extract_json_object(raw_content)
         if parsed is None:
             self.parse_ok = False
@@ -160,12 +170,14 @@ def evaluate_local(
     num_ctx: int,
     timeout: float,
     max_rounds: int,
+    use_json_format: bool = True,
 ) -> dict[str, Any]:
     client = OllamaChatClient(
         base_url=base_url,
         model=model,
         num_ctx=num_ctx,
         timeout=timeout,
+        use_json_format=use_json_format,
     )
 
     oneshot_results: list[dict[str, Any]] = []
@@ -190,7 +202,9 @@ def evaluate_local(
             row["sliced_context"], orig_claims, counterexamples=[]
         )
         try:
-            raw_1shot, lat_1shot = client.chat_raw(SHOOTOUT_SYSTEM_PROMPT, prompt_1shot)
+            raw_1shot, lat_1shot = client.chat_raw(
+                SHOOTOUT_SYSTEM_PROMPT, prompt_1shot, json_mode=True
+            )
         except Exception as exc:
             raw_1shot = f"ERROR: {type(exc).__name__}: {exc}"
             lat_1shot = client.last_latency_ms
@@ -331,6 +345,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--max-rounds", type=int, default=DEFAULT_MAX_ROUNDS)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument(
+        "--no-json-format",
+        action="store_true",
+        help="Disable Ollama payload['format']='json' structured JSON decoding (ablation).",
+    )
     parser.add_argument("--output-json", type=Path, default=None)
     parser.add_argument("--output-md", type=Path, default=None)
     return parser.parse_args(argv)
@@ -353,6 +372,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         num_ctx=args.num_ctx,
         timeout=args.timeout,
         max_rounds=args.max_rounds,
+        use_json_format=not args.no_json_format,
     )
 
     token = sanitize_filename_token(args.model)

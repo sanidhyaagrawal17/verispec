@@ -61,11 +61,13 @@ from verispec.cegis.llm_client import (
 )
 from verispec.cegis.repair_loop import (
     CEGISRepairLoop,
+    REPAIR_RESPONSE_SCHEMA,
     _SYSTEM_PROMPT,
     _apply_repair_response,
     _build_repair_prompt,
     _format_fail_closed_summary,
     _format_removed_claims_summary,
+    _invoke_generate_json,
     _render_claims_text,
 )
 from verispec.ground_truth.slicer import ContextConeSlicer, GroundTruthGraph
@@ -1137,6 +1139,7 @@ def _iter_cegis_events(
     total_regressions = 0
     any_tainted = False
     all_removed: list[RemovedClaim] = []
+    prev_rejection_notes: list[str] = []
 
     if not current_ver.passed:
         for round_idx in range(1, req.max_rounds + 1):
@@ -1154,10 +1157,15 @@ def _iter_cegis_events(
             )
 
             user_prompt = _build_repair_prompt(
-                sliced.context_text, failing_claims, current_ver.counterexamples
+                sliced.context_text,
+                failing_claims,
+                current_ver.counterexamples,
+                rejection_notes=prev_rejection_notes or None,
             )
             try:
-                response = llm_client.generate_json(_SYSTEM_PROMPT, user_prompt)
+                response = _invoke_generate_json(
+                    llm_client, _SYSTEM_PROMPT, user_prompt, REPAIR_RESPONSE_SCHEMA
+                )
             except (httpx.HTTPError, ValueError) as exc:
                 yield _sse_event(
                     "error",
@@ -1173,12 +1181,15 @@ def _iter_cegis_events(
                 )
                 return
 
+            round_rejections: list[str] = []
             updates, round_removed, round_tainted = _apply_repair_response(
                 response,
                 current_claims,
                 current_ver.counterexamples,
                 round_idx,
+                rejection_notes_out=round_rejections,
             )
+            prev_rejection_notes = round_rejections
             if round_tainted:
                 any_tainted = True
             round_removed_ids = {rc.claim_id for rc in round_removed}
@@ -2946,6 +2957,9 @@ def create_app(
             "v21_winner": _load_json("v21/v21_winner.json"),
             "v21_local_q4km": _load_json("v21/eval_v21_sft_local_q4km_n24.json"),
             "v21_local_antiforget": _load_json("v21/antiforget_v21_sft_local_q4km.json"),
+            "v21_local_sft_guards_q4km": _load_json("v21/eval_v21_sft_guards_local_q4km_n24.json"),
+            "v21_local_dpo_guards_q4km": _load_json("v21/eval_v21_dpo_guards_local_q4km_n24.json"),
+            "v21_local_dpo_antiforget": _load_json("v21/antiforget_v21_dpo_local_q4km.json"),
             "v21_ablation_md": _load_text("v21/distill_v21_ablation_report.md"),
         }
 

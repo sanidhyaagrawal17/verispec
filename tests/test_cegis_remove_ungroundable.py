@@ -12,7 +12,9 @@ from verispec.cegis.llm_client import BaseLLMClient
 from verispec.cegis.repair_loop import (
     CEGISRepairLoop,
     DEFAULT_REMOVAL_REASON,
+    REPAIR_RESPONSE_SCHEMA,
     UNGROUNDABLE_VIOLATION_TYPES,
+    _invoke_generate_json,
     is_counterexample_ungroundable,
 )
 from verispec.ground_truth.slicer import ContextConeSlicer, GroundTruthGraph
@@ -429,3 +431,205 @@ def test_schema_backward_compatibility() -> None:
     )
     assert rc.round_idx == 1
     assert rc.violation_types == []
+
+
+class _SequencedResponseLLM(BaseLLMClient):
+    def __init__(self, payloads: list[dict[str, Any]]) -> None:
+        self.payloads = payloads
+        self.prompts: list[str] = []
+
+    def generate_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+        self.prompts.append(user_prompt)
+        idx = min(len(self.prompts) - 1, len(self.payloads) - 1)
+        return self.payloads[idx]
+
+
+def test_target_hijack_rejected_and_retracts_next_round() -> None:
+    bundle = ArtifactBundle(
+        repo_id="hijack-symbol",
+        python_files={
+            "service.py": (
+                "def calculate_tax(amount: float) -> float:\n"
+                "    return amount * 0.1\n"
+            )
+        },
+    )
+    claims = [
+        Claim(
+            claim_id="c1",
+            claim_type=ClaimType.SYMBOL_SIGNATURE,
+            target="calculate_tax",
+            text="calculate_tax(amount: float) returns float.",
+            attributes={"params": ["amount"], "return_type": "float"},
+        ),
+        Claim(
+            claim_id="c2",
+            claim_type=ClaimType.SYMBOL_SIGNATURE,
+            target="send_quantum_invoice",
+            text="send_quantum_invoice() exists.",
+            attributes={},
+        ),
+    ]
+    llm = _SequencedResponseLLM(
+        [
+            {
+                "repaired_claims": [
+                    {
+                        "claim_id": "c2",
+                        "claim_type": "SYMBOL_SIGNATURE",
+                        "target": "calculate_tax",
+                        "text": "calculate_tax(amount: float) returns float.",
+                        "attributes": {"params": ["amount"], "return_type": "float"},
+                    }
+                ],
+                "removed_claims": [],
+            },
+            {
+                "repaired_claims": [],
+                "removed_claims": [
+                    {"claim_id": "c2", "reason": "Symbol send_quantum_invoice does not exist."}
+                ],
+            },
+        ]
+    )
+    graph = GroundTruthGraph(bundle)
+    loop = CEGISRepairLoop(StrictClaimVerifier(graph), ContextConeSlicer(graph), llm, max_rounds=3)
+    res = loop.run(claims)
+
+    assert len(llm.prompts) == 2
+    assert "### Guard Rejections From Previous Round" in llm.prompts[1]
+    assert "send_quantum_invoice" in llm.prompts[1]
+    assert "calculate_tax" in llm.prompts[1]
+    assert res.converged is True
+    assert res.rounds_used == 2
+    assert res.collateral_regressions == 0
+    assert [c.claim_id for c in res.final_claims] == ["c1"]
+    assert [rc.claim_id for rc in res.removed_claims] == ["c2"]
+
+
+def test_nearmiss_typo_repair_not_blocked_by_hijack_guard() -> None:
+    bundle = ArtifactBundle(
+        repo_id="nearmiss-endpoint",
+        python_files={
+            "app.py": (
+                "from fastapi import FastAPI\n"
+                "app = FastAPI()\n"
+                "@app.get('/api/v1/users')\n"
+                "def list_users(): return []\n"
+            )
+        },
+    )
+    claims = [
+        Claim(
+            claim_id="c1",
+            claim_type=ClaimType.ENDPOINT,
+            target="/api/v1/user",
+            text="GET /api/v1/user lists users.",
+            attributes={"method": "GET", "path": "/api/v1/user"},
+        )
+    ]
+    llm = _StaticResponseLLM(
+        {
+            "repaired_claims": [
+                {
+                    "claim_id": "c1",
+                    "claim_type": "ENDPOINT",
+                    "target": "/api/v1/users",
+                    "text": "GET /api/v1/users lists users.",
+                    "attributes": {"method": "GET", "path": "/api/v1/users"},
+                }
+            ],
+            "removed_claims": [],
+        }
+    )
+    graph = GroundTruthGraph(bundle)
+    loop = CEGISRepairLoop(StrictClaimVerifier(graph), ContextConeSlicer(graph), llm, max_rounds=2)
+    res = loop.run(claims)
+
+    assert llm.calls == 1
+    assert res.converged is True
+    assert res.rounds_used == 1
+    assert res.removed_claims == []
+    assert res.final_claims[0].target == "/api/v1/users"
+
+
+def test_vacuous_auth_guard_rewrite_rejected_and_retracts_next_round() -> None:
+    row = _load_bench_row("adv_04_ungroundable_auth_guard")
+    bundle = ArtifactBundle(**row["bundle"])
+    claims = [Claim(**c) for c in row["original_claims"]]
+    target_id = row["expected_failing_claim_ids"][0]
+    failing_claim = next(c for c in claims if c.claim_id == target_id)
+
+    llm = _SequencedResponseLLM(
+        [
+            {
+                "repaired_claims": [
+                    {
+                        "claim_id": target_id,
+                        "claim_type": failing_claim.claim_type.value,
+                        "target": failing_claim.target,
+                        "text": "Endpoint requires no auth guard.",
+                        "attributes": {**failing_claim.attributes, "auth_guard": "none"},
+                    }
+                ],
+                "removed_claims": [],
+            },
+            {
+                "repaired_claims": [],
+                "removed_claims": [
+                    {"claim_id": target_id, "reason": "Endpoint has no auth guard."}
+                ],
+            },
+        ]
+    )
+    graph = GroundTruthGraph(bundle)
+    loop = CEGISRepairLoop(StrictClaimVerifier(graph), ContextConeSlicer(graph), llm, max_rounds=3)
+    res = loop.run(claims)
+
+    assert len(llm.prompts) == 2
+    assert "### Guard Rejections From Previous Round" in llm.prompts[1]
+    assert "auth_guard" in llm.prompts[1]
+    assert res.converged is True
+    assert res.rounds_used == 2
+    assert res.collateral_regressions == 0
+    assert [rc.claim_id for rc in res.removed_claims] == [target_id]
+
+
+def test_generate_json_receives_schema_and_supports_legacy_stub() -> None:
+    class _SchemaLLM(BaseLLMClient):
+        def __init__(self) -> None:
+            self.received_schema: dict[str, Any] | None = None
+
+        def generate_json(
+            self,
+            system_prompt: str,
+            user_prompt: str,
+            schema: dict[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            self.received_schema = schema
+            return {"repaired_claims": [], "removed_claims": []}
+
+    class _LegacyStubLLM(BaseLLMClient):
+        def __init__(self) -> None:
+            self.called = False
+
+        def generate_json(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
+            self.called = True
+            return {"repaired_claims": [], "removed_claims": []}
+
+    schema_llm = _SchemaLLM()
+    res_schema = _invoke_generate_json(schema_llm, "sys", "usr", REPAIR_RESPONSE_SCHEMA)
+    assert res_schema == {"repaired_claims": [], "removed_claims": []}
+    assert schema_llm.received_schema is REPAIR_RESPONSE_SCHEMA
+    assert REPAIR_RESPONSE_SCHEMA["required"] == ["repaired_claims", "removed_claims"]
+    assert (
+        REPAIR_RESPONSE_SCHEMA["properties"]["repaired_claims"]["items"]["properties"][
+            "attributes"
+        ]
+        == {"type": "object", "additionalProperties": True}
+    )
+
+    legacy_llm = _LegacyStubLLM()
+    res_legacy = _invoke_generate_json(legacy_llm, "sys", "usr", REPAIR_RESPONSE_SCHEMA)
+    assert legacy_llm.called is True
+    assert res_legacy == {"repaired_claims": [], "removed_claims": []}

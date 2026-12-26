@@ -640,6 +640,9 @@ export interface BenchSummaryResponse {
   v21_winner?: V21WinnerSummary | null;
   v21_local_q4km?: V21LocalQ4EvalSummary | null;
   v21_local_antiforget?: V21AntiForgetSummary | null;
+  v21_local_sft_guards_q4km?: V21LocalQ4EvalSummary | null;
+  v21_local_dpo_guards_q4km?: V21LocalQ4EvalSummary | null;
+  v21_local_dpo_antiforget?: V21AntiForgetSummary | null;
   v21_ablation_md?: string | null;
 }
 

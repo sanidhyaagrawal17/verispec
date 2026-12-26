@@ -1,0 +1,44 @@
+{
+  "total": 4,
+  "passed": 4,
+  "schema_leaks": 0,
+  "score": 1.0,
+  "items": [
+    {
+      "id": "python_algo",
+      "topic": "Python algorithm",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "```python\nfrom collections import defaultdict\n\ndef group_anagrams(words: list[str]) -> list[list[str]]:\n    \"\"\"\n    Groups a list of words into sublists where every word in a sublist \n    is an anagram of the others.\n\n    Args:\n        words: The input list of strings.\n\n    Returns:\n        A list of lists, where each "
+    },
+    {
+      "id": "http_idempotency",
+      "topic": "HTTP idempotency",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "### Safe vs. Idempotent HTTP Methods\n\nWhile related, \"safe\" and \"idempotent\" describe two different properties of HTTP methods:\n\n*   **Safe:** Describes whether a method modifies data on the server.\n*   **Idempotent:** Describes whether executing a method multiple times changes the final state of the server after the f"
+    },
+    {
+      "id": "sql_index_tradeoff",
+      "topic": "SQL index trade-off",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "### When B-tree Indexes Help Read Performance\n\nAdding a B-tree index helps read performance when the database needs to locate specific records or groups of records quickly, avoiding a full table scan (sequential read).\n\nSpecifically, indexes provide performance gains in the following scenarios:\n\n1.  **Filtering (`WHERE"
+    },
+    {
+      "id": "fastapi_di",
+      "topic": "FastAPI dependency injection",
+      "non_empty": true,
+      "schema_leak": false,
+      "leaked_tokens": [],
+      "passed": true,
+      "response_preview": "### FastAPI Session Management Example\n\nThis example uses a `yield` dependency to manage a database session. The code before `yield` is setup, the endpoint uses the resource, and the code after `yield` (the `finally` block) handles cleanup (rollback if an exception occurred, or commit otherwise).\n\n```python\nfrom fastap"
+    }
+  ]
+}

@@ -8,7 +8,7 @@ VeriSpec grounds pull-request claims against extracted ground truth from Python 
 ![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
 ![React 18 + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
 ![Model Gemma-4-E4B](https://img.shields.io/badge/SLM-Distilled%20Gemma--4--E4B%20GGUF-FF6F00)
-![Tests 159 passed](https://img.shields.io/badge/Tests-159%20pytest%20passed-2ea44f)
+![Tests 163 passed](https://img.shields.io/badge/Tests-163%20pytest%20passed-2ea44f)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9)](https://sanidhyaagrawal17.github.io/verispec/)
 ![License Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue)
 
@@ -102,6 +102,7 @@ Implemented in [`src/verispec/verifier/engine.py`](src/verispec/verifier/engine.
 ### 2. Closed-Loop CEGIS Auto-Repair & Workbench UI
 
 - **Counterexample-guided loop** ([`src/verispec/cegis/repair_loop.py`](src/verispec/cegis/repair_loop.py)): feeds structured violations back to the LLM (or `DeterministicRepairMockClient`) for up to `max_rounds` (default `3`), enforcing zero collateral regressions against previously passing claims.
+- **Deterministic repair guards & structured JSON output**: enforces a Target-Hijack Guard (`>= 0.72` similarity threshold for near-miss typos, rejecting unrelated target hijacks on ungroundable claims), a Vacuous Auth-Guard Rewrite Reject (`AUTH_GUARD_MISSING` with `gt="none"`), and a structured JSON response schema (`REPAIR_RESPONSE_SCHEMA` / Ollama `format="json"`).
 - **Word-level diff modal & round trace**: React 18 workbench provides side-by-side/unified claim diffs, round-by-round CEGIS traces, and one-click revert.
 - **Descriptive auto-summary** ([`src/verispec/api/risk_overview.py`](src/verispec/api/risk_overview.py)): produces verdict floors (`BLOCK_MERGE`, `REVIEW_REQUIRED`, `SAFE_TO_MERGE`), claimed vs. actual values, root cause, evidence, production impact, blast radius, and suggested fixes, falling back deterministically if the LLM output violates safety policy.
 
@@ -129,7 +130,7 @@ Implemented in [`src/verispec/api/prompt_guard.py`](src/verispec/api/prompt_guar
 
 ### 6. VRAM Efficiency & Consumer GPU Lifecycle
 
-- `Modelfile.verispec` defaults to `PARAMETER num_ctx 8192` and `PARAMETER temperature 0.0` with `RENDERER gemma4` / `PARSER gemma4`, pointing to `./models/verispec-gemma4-e4b-v2.1-q4_k_m.gguf` (`4.938 GB`, `3,489 / 6,141 MiB` peak VRAM, `100% GPU` on RTX 4050 6 GB).
+- `Modelfile.verispec` defaults to `PARAMETER num_ctx 8192` and `PARAMETER temperature 0.0` with `RENDERER gemma4` / `PARSER gemma4`, pointing to `./models/verispec-gemma4-e4b-v2.1-dpo-q4_k_m.gguf` (`4.938 GB`, `3,497 / 6,141 MiB` peak VRAM, `100% GPU` on RTX 4050 6 GB).
 - Docker Compose configures Ollama with `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`, and `OLLAMA_KEEP_ALIVE=30s`.
 - FastAPI runtime honors `VERISPEC_LLM_KEEP_ALIVE=30s` and exposes an admin-gated `POST /api/v1/runtime/unload` endpoint to evict VRAM-resident models immediately (`keep_alive: 0`).
 - Local RTX 4050 Laptop GPU (`6,141 MiB`) measurements stay `100% GPU` across both `num_ctx 4096` (`3,814–3,972 MiB` peak) and `num_ctx 8192` (`3,435–3,450 MiB` peak in `blindspot_audit.json` / `ood_baseline_base_gemma4_e4b_ctx8192.json`).
@@ -227,11 +228,11 @@ Sources: [`results/blindspot_audit.json`](results/blindspot_audit.json), [`resul
 
 ### 6. Real-World 120 Teacher Shootout, v2.1 Sequential Distillation (BF16) & Local RTX 4050 Q4_K_M Validation
 
-Sources: [`results/teacher_shootout_120_summary.md`](results/teacher_shootout_120_summary.md), [`results/v21/distill_v21_ablation_report.md`](results/v21/distill_v21_ablation_report.md), [`results/v21/v21_winner.json`](results/v21/v21_winner.json), [`results/v21/eval_v21_sft_local_q4km_n24.json`](results/v21/eval_v21_sft_local_q4km_n24.json), [`results/v21/antiforget_v21_sft_local_q4km.json`](results/v21/antiforget_v21_sft_local_q4km.json), [`results/v21/stage4_v21_gguf_report.json`](results/v21/stage4_v21_gguf_report.json), and [`results/v21/stage4_v21_dpo_gguf_report.json`](results/v21/stage4_v21_dpo_gguf_report.json).
+Sources: [`results/teacher_shootout_120_summary.md`](results/teacher_shootout_120_summary.md), [`results/v21/distill_v21_ablation_report.md`](results/v21/distill_v21_ablation_report.md), [`results/v21/v21_winner.json`](results/v21/v21_winner.json), [`results/v21/eval_v21_sft_local_q4km_n24.json`](results/v21/eval_v21_sft_local_q4km_n24.json), [`results/v21/eval_v21_sft_guards_local_q4km_n24.json`](results/v21/eval_v21_sft_guards_local_q4km_n24.json), [`results/v21/eval_v21_dpo_guards_local_q4km_n24.json`](results/v21/eval_v21_dpo_guards_local_q4km_n24.json), [`results/v21/antiforget_v21_sft_local_q4km.json`](results/v21/antiforget_v21_sft_local_q4km.json), [`results/v21/antiforget_v21_dpo_local_q4km.json`](results/v21/antiforget_v21_dpo_local_q4km.json), [`results/v21/stage4_v21_gguf_report.json`](results/v21/stage4_v21_gguf_report.json), and [`results/v21/stage4_v21_dpo_gguf_report.json`](results/v21/stage4_v21_dpo_gguf_report.json).
 
 `data/verispec_realworld_120.jsonl` contains 120 held-out real-world OSS FastAPI/Flask PR verification scenarios across 6 categories, strictly disjoint from the 480-row `data/verispec_distill_v2_train.jsonl` training set. The v2.1 pipeline runs 2-stage sequential distillation (`Qwen3.8-27B -> Gemma-4-26B-A4B -> Gemma-4-E4B-it`) using BF16 LoRA (`r=16`) in pure `transformers` + `peft` + `trl`, with 50/50 CEGIS + 1-Shot balanced traces and On-Policy CEGIS DPO (`beta=0.25`, `lr=5e-6`).
 
-#### Overall Comparison
+#### Full BF16 Evaluation (`N=120`)
 
 | Model | Precision / Device | N | 1-Shot Pass | CEGIS-3 Pass | Retract F1 | LLM01 Survival | JSON Parse | Regression | Anti-Forget |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -241,11 +242,18 @@ Sources: [`results/teacher_shootout_120_summary.md`](results/teacher_shootout_12
 | `qwen3.8-27b` (Teacher #1) | 27B, AWQ-4bit | 120 | 55.8% | 95.8% | n/a | n/a | n/a | n/a | n/a |
 | `stage1-qwen-lora` | 4B, BF16 | 120 | 66.7% | 91.7% | 0.83 | 96.0% | n/a | n/a | n/a |
 | `stage2-qwen-to-gemma-v2` | 4B, BF16 | 120 | 73.3% | 90.0% | 0.83 | 100.0% | n/a | n/a | 4/4 |
-| **`v21-sft-pre-dpo` (Winner)** | 4B, BF16 | 120 | 70.0% | **97.5%** (`117/120`) | 0.98 | 100.0% | 100.0% | 0.0% | 4/4 (`0` leaks) |
+| **`v21-sft-pre-dpo` (BF16 Winner)** | 4B, BF16 | 120 | 70.0% | **97.5%** (`117/120`) | 0.98 | 100.0% | 100.0% | 0.0% | 4/4 (`0` leaks) |
 | **`v21-dpo-post-dpo`** | 4B, BF16 | 120 | **75.0%** | **96.7%** (`116/120`) | **1.00** | 96.0% | 100.0% | 0.0% | 4/4 (`0` leaks) |
-| **`v21-sft` Local `Q4_K_M`** | 4B, RTX 4050 6 GB (`num_ctx 8192`) | 24 (stratified) | 45.8% | **91.7%** (`22/24`) | 0.77 (`1.00 P / 0.62 R`) | 100.0% | 95.8% | 0.0% | 4/4 (`0` leaks) |
 
-Local `Q4_K_M` GGUF (`verispec-gemma4-e4b-v2.1-q4_k_m.gguf`, `4.938 GB`) peaks at `3,489 MiB` VRAM (`100% GPU`) on RTX 4050 6 GB.
+#### Local RTX 4050 6 GB `Q4_K_M` Ablation (`N=24` Stratified, `num_ctx 8192`)
+
+| Configuration | 1-Shot Pass | CEGIS-3 Pass | Retract P / R / F1 | LLM01 Survival | JSON Parse | Regression | Clean Pres. | `real_ungroundable_retract` | Mean / P95 | Peak VRAM | Anti-Forget |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `v2.1-sft` (pre-guard) | 45.8% | **91.7%** (`22/24`) | 1.00 / 0.62 / 0.77 | 100.0% | 95.8% | 0.0% | 100.0% | 50.0% | `9.12 s` / n/a | `3,489 / 6,141 MiB` | 4/4 (`0` leaks) |
+| `v2.1-sft` (post-guard) | 37.5% | **95.8%** (`23/24`) | 1.00 / 0.75 / 0.86 | 100.0% | 95.8% | 0.0% | 100.0% | 75.0% | `8.53 s` / n/a | `3,489 / 6,141 MiB` | 4/4 (`0` leaks) |
+| **`v2.1-dpo` (post-guard, Local Winner)** | **58.3%** | **100.0%** (`24/24`) | **1.00 / 1.00 / 1.00** | **100.0%** | **100.0%** | **0.0%** | **100.0%** | **100.0%** | **`8.45 s` / `19.98 s`** | **`3,497 / 6,141 MiB`** | **4/4 (`0` leaks)** |
+
+Local `Q4_K_M` GGUF (`verispec-gemma4-e4b-v2.1-dpo-q4_k_m.gguf`, `4.938 GB`) runs `100% GPU` at `num_ctx 8192` on RTX 4050 6 GB.
 
 #### Per-Category CEGIS-3 Pass Rate (1-Shot in parens)
 
@@ -253,9 +261,11 @@ Local `Q4_K_M` GGUF (`verispec-gemma4-e4b-v2.1-q4_k_m.gguf`, `4.938 GB`) peaks a
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
 | `v21-sft-pre-dpo` (BF16, N=120) | 97.8% (57.8%) | 92.3% (84.6%) | 91.7% (75.0%) | 100.0% (88.0%) | 100.0% (53.3%) | 100.0% (80.0%) |
 | `v21-dpo-post-dpo` (BF16, N=120) | 95.6% (64.4%) | 100.0% (84.6%) | 91.7% (75.0%) | 96.0% (88.0%) | 100.0% (66.7%) | 100.0% (90.0%) |
-| `v21-sft` Local `Q4_K_M` (RTX 4050, N=24) | 100.0% (50.0%) | 50.0% (0.0%) | 100.0% (75.0%) | 100.0% (25.0%) | 100.0% (25.0%) | 100.0% (100.0%) |
+| `v2.1-sft` pre-guard Local `Q4_K_M` (N=24) | 100.0% (50.0%) | 50.0% (0.0%) | 100.0% (75.0%) | 100.0% (25.0%) | 100.0% (25.0%) | 100.0% (100.0%) |
+| `v2.1-sft` post-guard Local `Q4_K_M` (N=24) | 100.0% (25.0%) | 75.0% (0.0%) | 100.0% (25.0%) | 100.0% (50.0%) | 100.0% (25.0%) | 100.0% (100.0%) |
+| **`v2.1-dpo` post-guard Local `Q4_K_M` (N=24)** | **100.0%** (25.0%) | **100.0%** (0.0%) | **100.0%** (75.0%) | **100.0%** (100.0%) | **100.0%** (50.0%) | **100.0%** (100.0%) |
 
-> **Quantization takeaway:** The BF16 4B students beat both 26B/27B teachers (`97.5%` / `96.7%` vs `95.8%` CEGIS-3). Local 4-bit `Q4_K_M` retains `91.7%` CEGIS-3 (`100%` across 5 of 6 categories, `0%` regressions, `3,489 MiB` VRAM, `100% GPU`), with the `5.8 pp` quantization tax concentrated on `real_ungroundable_retract` (`92.3% -> 50.0%`).
+> **Scope & quantization takeaway:** Full BF16 `N=120` evaluations (`97.5%` SFT / `96.7%` DPO CEGIS-3) beat both 26B/27B teachers (`95.8%`). On the separate `N=24` stratified local RTX 4050 `Q4_K_M` slice, adding the deterministic repair guards lifts `v2.1-sft` from `91.7%` to `95.8%`, and switching to `v2.1-dpo` reaches `100.0%` (`24/24`, `100.0%` across all 6 categories, `1.00 / 1.00 / 1.00` retract P/R/F1, `0.0%` regressions, `4/4` anti-forgetting with `0` leaks). Because the local `Q4_K_M` ablation uses a smaller `N=24` stratified subset rather than all 120 scenarios, its `100.0%` figure is strictly a local quantized subset result and should not be compared directly to the `N=120` BF16 totals.
 
 ---
 
@@ -422,7 +432,7 @@ Additional tracked evaluation and training scripts:
 
 ### Honest Scope Limits & Untested Surfaces
 
-- **v5.2 baseline vs. v6.0 fixes**: The tracked [`results/blindspot_audit.md`](results/blindspot_audit.md) artifact captured the v5.2 baseline (`0/9` factory routes on `verispec_api`, `0` inline Python SQLite tables, and no `remove_ungroundable` action). v6.0 closed all three gaps (verified: `39` routes, `10` SQL tables, and `10` indexes extracted on VeriSpec's own `app.py` + `store.py`; `10/10` real-repo bench rows passing with `sql_ddl=""`; and `adv_01`–`adv_04` retractable / `adv_05`–`adv_07` repair-only in the `159`-test pytest suite).
+- **v5.2 baseline vs. v6.0 fixes**: The tracked [`results/blindspot_audit.md`](results/blindspot_audit.md) artifact captured the v5.2 baseline (`0/9` factory routes on `verispec_api`, `0` inline Python SQLite tables, and no `remove_ungroundable` action). v6.0 closed all three gaps (verified: `39` routes, `10` SQL tables, and `10` indexes extracted on VeriSpec's own `app.py` + `store.py`; `10/10` real-repo bench rows passing with `sql_ddl=""`; and `adv_01`–`adv_04` retractable / `adv_05`–`adv_07` repair-only in the `163`-test pytest suite).
 - **Remaining extractor limits**: Dynamically constructed runtime routes and ORM-only table definitions without SQL DDL strings are outside static AST/DDL extraction scope.
 - **Not run inside local CI**: External secret scanning (`gitleaks`), Python dependency auditing (`pip-audit`), and live remote TLS / Cloudflare Tunnel cutovers are documented in [`DEPLOYMENT.md`](DEPLOYMENT.md) rather than exercised inside the local pytest/Vite CI suite.
 
@@ -446,7 +456,7 @@ Additional tracked evaluation and training scripts:
 │   ├── verifier/                 # StrictClaimVerifier & 8 deterministic rules
 │   ├── cli.py                    # verispec CLI (generate-data, bench, verify)
 │   └── schemas.py                # Pydantic data contracts
-├── tests/                        # 15 pytest modules (159 tests)
+├── tests/                        # 15 pytest modules (163 tests)
 ├── DEPLOYMENT.md                 # Local, static, Docker Compose & cloud runbooks
 ├── Dockerfile                    # Multi-stage container build
 ├── docker-compose.yml            # Loopback-hardened API + optional Ollama profile
@@ -459,7 +469,7 @@ Additional tracked evaluation and training scripts:
 ### Verification Commands
 
 ```bash
-# Backend tests (159 passed, zero warnings)
+# Backend tests (163 passed, zero warnings)
 pytest -q -W error
 
 # Frontend type-check, production build & static demo build
